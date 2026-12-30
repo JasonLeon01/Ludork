@@ -31,6 +31,11 @@
                     <NativeMenuItem Header="{Binding ManagePlugins}" Click="onManagePlugins" />
                 </NativeMenu>
             </NativeMenuItem>
+            <NativeMenuItem Header="{Binding DevelopmentToolsSettings}" IsVisible="{Binding ShowDevelopmentTools}">
+                <NativeMenu>
+                    <NativeMenuItem Header="{Binding TriggerTestCrash}" Click="onTriggerTestCrash" />
+                </NativeMenu>
+            </NativeMenuItem>
         </NativeMenu>
     </NativeMenu.Menu>
 

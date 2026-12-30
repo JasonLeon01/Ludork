@@ -1596,5 +1596,19 @@
   "MATERIAL_DISCONNECT_OUTPUT": "Disconnect Output Connections",
   "MATERIAL_SET_CONSTANT": "Set Constant",
   "MATERIAL_DEFAULT_INPUT": "Default input",
-  "MATERIAL_INHERITED_INPUT": "Pass-through"
+  "MATERIAL_INHERITED_INPUT": "Pass-through",
+  "CRASH_REPORT_WINDOW_TITLE": "Ludork Crash Reporter",
+  "CRASH_REPORT_HEADLINE": "Ludork closed unexpectedly",
+  "CRASH_REPORT_DESCRIPTION": "A crash report has been saved locally. No data is sent automatically. You can review the sanitised summary below and submit an issue on GitHub.",
+  "CRASH_REPORT_NOTES_LABEL": "What were you doing before the crash? (optional)",
+  "CRASH_REPORT_NOTES_HINT": "Describe the steps that led to the crash…",
+  "CRASH_REPORT_PREVIEW_LABEL": "Diagnostic summary (sanitised)",
+  "CRASH_REPORT_OPEN_LOG_FOLDER": "Open Log Folder",
+  "CRASH_REPORT_COPY": "Copy Report",
+  "CRASH_REPORT_COPIED": "Report copied to clipboard.",
+  "CRASH_REPORT_COPY_FAILED": "Could not copy the report to the clipboard.",
+  "CRASH_REPORT_GITHUB": "Report on GitHub",
+  "CRASH_REPORT_GITHUB_OPENED": "Report copied and GitHub Issues opened in your browser.",
+  "CRASH_REPORT_GITHUB_FAILED": "Could not open GitHub Issues in your browser.",
+  "TRIGGER_TEST_CRASH": "Trigger Test Crash"
 }

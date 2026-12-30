@@ -266,6 +266,11 @@ public partial class MainWindow
 
     private void onOpenPerformanceMonitor(object? sender, EventArgs args) => OpenPerformanceMonitor();
 
+    private void onTriggerTestCrash(object? sender, EventArgs args)
+    {
+        throw new InvalidOperationException("Test crash triggered from Ludork MainWindow.");
+    }
+
     internal PerformanceMonitorWindow? PerformanceWindow => performanceMonitorWindow;
 
     internal PerformanceMonitorWindow OpenPerformanceMonitor()

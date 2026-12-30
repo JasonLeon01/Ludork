@@ -48,6 +48,10 @@
                                             IsEnabled="{Binding MapWorkspace.CanConfigureLiveDebug}"
                                             Click="onLiveDebugClicked" />
                             <NativeMenuItem Header="{Binding PerformanceMonitor}" Click="onOpenPerformanceMonitor" />
+                            <NativeMenuItemSeparator IsVisible="{Binding ShowDevelopmentCrashTest}" />
+                            <NativeMenuItem Header="{Binding TriggerTestCrash}"
+                                            IsVisible="{Binding ShowDevelopmentCrashTest}"
+                                            Click="onTriggerTestCrash" />
                         </NativeMenu>
                     </NativeMenuItem>
                     <NativeMenuItemSeparator />

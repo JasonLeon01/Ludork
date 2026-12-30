@@ -54,8 +54,6 @@ def _host_platform(arguments: argparse.Namespace) -> str:
             raise PackError("macOS packaging options are not supported on Windows.")
         return "windows"
     if sys.platform == "darwin" and platform.machine() == "arm64":
-        if arguments.launcher is not None:
-            raise PackError("--launcher is only supported for Windows editor packages.")
         return "macos"
     raise PackError("Editor packaging requires Windows x64 or Apple Silicon macOS.")
 
@@ -75,8 +73,8 @@ def _preflight(repository: pathlib.Path, host: str, arguments: argparse.Namespac
     require_directory(repository / "Licenses")
     for source in BUILD_TOOL_SOURCES[host].values():
         require_file(repository / source)
+    require_file(repository / "Launcher/CMakeLists.txt")
     if host == "windows":
-        require_file(repository / "tools/editor_launcher/CMakeLists.txt")
         require_file(repository / ".tools/gnu-make/gnumake.exe")
         require_file(repository / f".tools/sources/make-{versions['GNU_MAKE_VERSION']}.tar.gz")
     else:
@@ -214,12 +212,16 @@ def package(arguments: argparse.Namespace) -> pathlib.Path:
         if release.dev:
             shutil.copy2(build_info, content / "BuildInfo.json")
         print(f"Packaging Ludork {release.full_version} for {host}...", flush=True)
+        launcher = arguments.launcher
+        if launcher is None:
+            launcher = build_editor_launcher(repository, work / "launcher", release.version, cmake=cmake)
         if host == "windows":
-            launcher = arguments.launcher
-            if launcher is None:
-                launcher = build_editor_launcher(repository, work / "launcher", release.version, cmake=cmake)
             shutil.copy2(launcher, stage / "Ludork.exe")
         _publish_editor(repository, binaries, host, arguments, release.version, build_info)
+        if host == "macos":
+            replace_path(binaries / "Ludork", binaries / "LudorkEditor")
+            shutil.copy2(launcher, binaries / "Ludork")
+            (binaries / "Ludork").chmod((binaries / "Ludork").stat().st_mode | 0o111)
         _relocate_content(repository, package_root, binaries, content, host, arguments.channel)
         if arguments.channel == "dev":
             from .game_template import apply, discover

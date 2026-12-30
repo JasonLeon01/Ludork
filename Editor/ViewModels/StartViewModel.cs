@@ -28,6 +28,9 @@ public sealed class StartViewModel : ViewModelBase, IDisposable
     public string Plugins => LocaleService.Get("PLUGINS");
     public string ImportPlugin => LocaleService.Get("IMPORT_PLUGIN");
     public string ManagePlugins => LocaleService.Get("MANAGE_PLUGINS");
+    public string DevelopmentToolsSettings => LocaleService.Get("DEVELOPMENT_TOOLS_SETTINGS");
+    public string TriggerTestCrash => LocaleService.Get("TRIGGER_TEST_CRASH");
+    public bool ShowDevelopmentTools => EditorVersionService.IsDevelopment;
     public IReadOnlyList<RecentProjectViewModel> RecentProjects => settings.RecentProjectPaths
         .Select(path => new RecentProjectViewModel(path)).ToArray();
     public bool HasRecentProjects => settings.RecentProjectPaths.Count > 0;

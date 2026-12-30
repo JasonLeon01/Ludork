@@ -1596,5 +1596,19 @@
   "MATERIAL_DISCONNECT_OUTPUT": "Déconnecter les connexions de sortie",
   "MATERIAL_SET_CONSTANT": "Définir une constante",
   "MATERIAL_DEFAULT_INPUT": "Entrée par défaut",
-  "MATERIAL_INHERITED_INPUT": "Transmission directe"
+  "MATERIAL_INHERITED_INPUT": "Transmission directe",
+  "CRASH_REPORT_WINDOW_TITLE": "Rapport de plantage Ludork",
+  "CRASH_REPORT_HEADLINE": "Ludork s’est fermé de manière inattendue",
+  "CRASH_REPORT_DESCRIPTION": "Un rapport de plantage a été enregistré localement. Aucune donnée n’est envoyée automatiquement. Vous pouvez consulter le résumé anonymisé ci-dessous et ouvrir un ticket sur GitHub.",
+  "CRASH_REPORT_NOTES_LABEL": "Que faisiez-vous avant le plantage ? (facultatif)",
+  "CRASH_REPORT_NOTES_HINT": "Décrivez les étapes ayant mené au plantage…",
+  "CRASH_REPORT_PREVIEW_LABEL": "Résumé du diagnostic (anonymisé)",
+  "CRASH_REPORT_OPEN_LOG_FOLDER": "Ouvrir le dossier des journaux",
+  "CRASH_REPORT_COPY": "Copier le rapport",
+  "CRASH_REPORT_COPIED": "Rapport copié dans le presse-papiers.",
+  "CRASH_REPORT_COPY_FAILED": "Impossible de copier le rapport dans le presse-papiers.",
+  "CRASH_REPORT_GITHUB": "Signaler sur GitHub",
+  "CRASH_REPORT_GITHUB_OPENED": "Rapport copié et GitHub Issues ouvert dans le navigateur.",
+  "CRASH_REPORT_GITHUB_FAILED": "Impossible d’ouvrir GitHub Issues dans le navigateur.",
+  "TRIGGER_TEST_CRASH": "Déclencher un plantage de test"
 }

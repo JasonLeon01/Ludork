@@ -2,6 +2,7 @@
 using Avalonia.Logging;
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -90,14 +91,29 @@ sealed class Program
             ShellAssociationService.NotifyChanged();
             return;
         }
+        if (args.Length > 0 && string.Equals(args[0], "--crash-monitor", StringComparison.Ordinal))
+        {
+            Environment.ExitCode = runCrashMonitor(args);
+            return;
+        }
+        if (args.Length > 0 && string.Equals(args[0], "--crash-report", StringComparison.Ordinal))
+        {
+            Environment.ExitCode = runCrashReport(args);
+            return;
+        }
         string? argument = Array.Find(args, value => value.EndsWith(".proj", StringComparison.OrdinalIgnoreCase));
         string? projectPath = argument is null ? null : Path.GetFullPath(argument);
         try
         {
             using EditorLaunchService instance = new();
             if (!instance.AcquireOrForward(projectPath))
+            {
+                EditorCrashSession.MarkForwarded();
                 return;
+            }
             EditorLog.StartDesktop();
+            EditorCrashSession.StartDesktop();
+            EditorCrashSession.StartFallbackMonitorIfNeeded();
             logStartupBanner(projectPath);
             launches = instance;
             int exitCode = BuildAvaloniaApp().StartWithClassicDesktopLifetime(projectPath is null ? [] : [projectPath]);
@@ -164,6 +180,92 @@ sealed class Program
         {
             Console.CancelKeyPress -= cancel;
         }
+    }
+
+    private static int runCrashMonitor(string[] args)
+    {
+        (int? pid, string? sessionPath, uint? exitCode) = parseCrashArguments(args);
+        if (!pid.HasValue || string.IsNullOrWhiteSpace(sessionPath))
+            return 1;
+
+        try
+        {
+            using Process target = Process.GetProcessById(pid.Value);
+            target.WaitForExit();
+            if (OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    exitCode = unchecked((uint)target.ExitCode);
+                }
+                catch (InvalidOperationException)
+                {
+                }
+            }
+        }
+        catch (ArgumentException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+
+        EditorCrashSessionData? session = EditorCrashSession.Read(sessionPath);
+        if (!EditorCrashSession.ShouldReportCrash(session, exitCode))
+        {
+            EditorCrashSession.TryDelete(sessionPath);
+            return 0;
+        }
+        return showCrashReportDialog(sessionPath, pid, exitCode);
+    }
+
+    private static int runCrashReport(string[] args)
+    {
+        (int? pid, string? sessionPath, uint? exitCode) = parseCrashArguments(args);
+        return showCrashReportDialog(sessionPath, pid, exitCode);
+    }
+
+    private static int showCrashReportDialog(string? sessionPath, int? pid, uint? exitCode)
+    {
+        try
+        {
+            LocaleService.Initialize(EditorSettings.Load().Language);
+        }
+        catch (Exception)
+        {
+        }
+        EditorCrashReport report = EditorCrashReportBuilder.Build(sessionPath, pid, exitCode);
+        App.PendingCrashReport = report;
+        try
+        {
+            return BuildAvaloniaApp().StartWithClassicDesktopLifetime([]);
+        }
+        finally
+        {
+            App.PendingCrashReport = null;
+            EditorCrashSession.TryDelete(sessionPath);
+        }
+    }
+
+    private static (int? Pid, string? SessionPath, uint? ExitCode) parseCrashArguments(string[] args)
+    {
+        int? pid = null;
+        string? sessionPath = null;
+        uint? exitCode = null;
+        for (int index = 1; index + 1 < args.Length; index += 2)
+        {
+            string flag = args[index];
+            string value = args[index + 1];
+            if (flag == "--pid" && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedPid))
+                pid = parsedPid;
+            else if (flag == "--session")
+                sessionPath = value;
+            else if (flag == "--exit-code" && uint.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint parsedCode))
+                exitCode = parsedCode;
+            else if (flag == "--exit-code" && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int signedCode))
+                exitCode = unchecked((uint)signedCode);
+        }
+        return (pid, sessionPath, exitCode);
     }
 
     private static void registerGlobalExceptionHandlers()

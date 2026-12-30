@@ -102,6 +102,7 @@ public static class EditorLog
             active = false;
             closeLocked();
         }
+        EditorCrashSession.MarkCleanExit();
     }
 
     public static void Debug(string category, string message) =>
@@ -152,6 +153,7 @@ public static class EditorLog
                 writeFormattedLocked(EditorLogLevel.Fatal, formatEntry(EditorLogLevel.Fatal, "Crash", "Crash report written: " + crashPath, null));
                 flushLocked();
             }
+            EditorCrashSession.MarkCrashed(source, crashPath);
             return crashPath;
         }
     }

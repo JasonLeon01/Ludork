@@ -499,6 +499,7 @@ def sign_nested_artifacts(
     *,
     identity: str,
     environment: dict[str, str],
+    entitlements: pathlib.Path | None = None,
     keychain: pathlib.Path | None = None,
     runtime_bundles: tuple[pathlib.Path, ...] = (),
     after_nested_sign: Callable[[], None] | None = None,
@@ -520,6 +521,7 @@ def sign_nested_artifacts(
         except (OSError, ValueError, RuntimeError) as exception:
             raise PackError(f"Runtime bundle validation failed for {directory}: {exception}", EXIT_SIGNING) from exception
         runtime_directories.add(resolved)
+    macos_directory = target / "Contents" / "MacOS"
     for nested in sorted([*targets, *sorted(runtime_directories)], key=_depth, reverse=True):
         if nested in runtime_directories:
             try:
@@ -528,11 +530,20 @@ def sign_nested_artifacts(
             except (OSError, ValueError, RuntimeError) as exception:
                 raise PackError(f"Runtime bundle finalisation failed for {nested}: {exception}", EXIT_SIGNING) from exception
             continue
+        nested_entitlements = (
+            entitlements
+            if entitlements is not None
+            and nested.parent == macos_directory
+            and nested.suffix == ""
+            and is_mach_o(nested)
+            else None
+        )
         _codesign(
             nested,
             identity=identity,
             environment=environment,
             hardened_runtime=hardened,
+            entitlements=nested_entitlements,
             keychain=keychain,
         )
     if after_nested_sign is not None:
@@ -564,6 +575,7 @@ def sign_artifact(
             target,
             identity=identity,
             environment=environment,
+            entitlements=entitlements,
             keychain=keychain,
             runtime_bundles=runtime_bundles,
             after_nested_sign=after_nested_sign,

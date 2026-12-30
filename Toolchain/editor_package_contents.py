@@ -206,6 +206,7 @@ def validate_layout(package: pathlib.Path, platform: str, channel: str) -> None:
                                 "Licenses", "LICENSE.md", "README*.md", ".ludork-development"))
     else:
         require_file(binaries / "Ludork", executable=True)
+        require_file(binaries / "LudorkEditor", executable=True)
         require_file(package / "Contents/Info.plist")
         require_directory(content)
 
@@ -249,7 +250,7 @@ def validate_package(package: pathlib.Path, *, platform: str, channel: str, temp
     if platform == "windows" and "Avalonia.Metal" not in json.dumps(manifest):
         raise PackError("Required Avalonia.Metal dependency was not found in Ludork.deps.json.")
     reject_paths(content, (*SERVER_CONTENT, *PUBLIC_DOCUMENTATION, *USER_STATE,
-                           "Page", "Locale/en_GB.json", "Locale/zh_CN.json", "Locale/fr_FR.json", "Game", ".ludork-development", "requirements.txt",
+                           "Page", "Locale/en_GB.json", "Locale/zh_CN.json", "Locale/fr_FR.json", "Game", "Launcher", ".ludork-development", "requirements.txt",
                            "versions.conf", ".venv", ".tools",
                            "BuildTools/editor_launcher", "BuildTools/installer"))
     if platform == "macos":

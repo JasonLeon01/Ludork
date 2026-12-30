@@ -171,6 +171,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Build editor launcher
+        run: |
+          set -eu
+          version=$(dotnet msbuild Ludork.csproj -nologo -getProperty:Version | tr -d '\r\n')
+          .tools/Toolchain/ludork-toolchain build editor-launcher --repository-root "$PWD" --build-directory obj/editor-launcher --version "$version"
+
       - name: Package editor DMG
         env:
           INCLUDE_TEMPLATES: ${{ inputs.templates && !inputs.release }}
@@ -190,7 +196,7 @@ jobs:
           if [ "$INCLUDE_TEMPLATES" = "true" ]; then
             set -- --templates "$PWD/obj/editor-inputs/Templates"
           fi
-          set -- "$@" --with-build-tools
+          set -- "$@" --launcher "$PWD/obj/editor-launcher/bin/Release/Ludork" --with-build-tools
           if [ "$SIGNING_ENABLED" != "true" ]; then
             .tools/Toolchain/ludork-toolchain editor package --repository-root . "$EDITOR_CHANNEL" "$@"
             exit 0

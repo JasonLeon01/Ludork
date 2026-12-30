@@ -14,19 +14,29 @@ from .tool_process import cancellation_signals, run
 
 def build(repository: pathlib.Path, directory: pathlib.Path, version: str,
           *, cmake: pathlib.Path | None = None) -> pathlib.Path:
-    if sys.platform != "win32" or platform.machine().lower() not in ("amd64", "x86_64"):
-        raise ValueError("The editor launcher requires Windows x64.")
+    if sys.platform == "win32" and platform.machine().lower() in ("amd64", "x86_64"):
+        executable_name = "Ludork.exe"
+        extra_cmake_args: list[str] = []
+    elif sys.platform == "darwin" and platform.machine() == "arm64":
+        executable_name = "Ludork"
+        extra_cmake_args = [
+            "-DCMAKE_OSX_ARCHITECTURES=arm64",
+            "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.3",
+        ]
+    else:
+        raise ValueError("The editor launcher requires Windows x64 or Apple Silicon macOS.")
     read_release_version(version)
     cmake = cmake if cmake is not None else find_cmake()
     try:
-        run([cmake, "-S", repository / "tools/editor_launcher", "-B", directory,
-             "-DCMAKE_BUILD_TYPE=Release", f"-DLUDORK_VERSION={version}"], cwd=repository, check=True)
+        run([cmake, "-S", repository / "Launcher", "-B", directory,
+             "-DCMAKE_BUILD_TYPE=Release", f"-DLUDORK_VERSION={version}", *extra_cmake_args],
+            cwd=repository, check=True)
         run([cmake, "--build", directory, "--config", "Release", "--target", "LudorkEditorLauncher"],
             cwd=repository, check=True)
     except subprocess.CalledProcessError as error:
         raise PackError(f"Editor launcher build failed with exit code {error.returncode}.",
                         error.returncode if error.returncode > 0 else 130) from error
-    output = directory / "bin/Release/Ludork.exe"
+    output = directory / "bin/Release" / executable_name
     if not output.is_file() or output.stat().st_size == 0:
         raise ValueError(f"Editor launcher build did not produce {output}")
     return output

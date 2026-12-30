@@ -45,8 +45,9 @@ def validate_native_package(package: pathlib.Path, build_info: pathlib.Path) -> 
     run(["codesign", "--verify", "--deep", "--strict", package])
     run(["plutil", "-lint", package / "Contents/Info.plist"], quiet=True)
     editor_macos_metadata.validate(build_info, package / "Contents/Info.plist")
-    if _text(["/usr/bin/lipo", "-archs", binaries / "Ludork"]) != "arm64":
-        raise PackError("The editor executable is not Apple Silicon-only.")
+    for executable_name in ("Ludork", "LudorkEditor"):
+        if _text(["/usr/bin/lipo", "-archs", binaries / executable_name]) != "arm64":
+            raise PackError(f"The editor executable {executable_name} is not Apple Silicon-only.")
     for name in ("AppIcon.icns", "ProjectIcon.icns"):
         _require_format(resources / name, "Mac OS X icon")
     for path in (resources / "BuildTools/Toolchain").rglob("*"):

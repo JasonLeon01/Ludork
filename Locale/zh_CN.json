@@ -1596,5 +1596,19 @@
   "MATERIAL_DISCONNECT_OUTPUT": "断开输出连线",
   "MATERIAL_SET_CONSTANT": "设置常量",
   "MATERIAL_DEFAULT_INPUT": "默认输入",
-  "MATERIAL_INHERITED_INPUT": "透传输入"
+  "MATERIAL_INHERITED_INPUT": "透传输入",
+  "CRASH_REPORT_WINDOW_TITLE": "Ludork 崩溃报告",
+  "CRASH_REPORT_HEADLINE": "Ludork 意外关闭",
+  "CRASH_REPORT_DESCRIPTION": "崩溃日志已保存在本地，不会自动上传任何数据。你可以查看下方脱敏后的诊断摘要，并前往 GitHub 提交 Issue。",
+  "CRASH_REPORT_NOTES_LABEL": "崩溃前你正在进行什么操作？（可选）",
+  "CRASH_REPORT_NOTES_HINT": "简单描述触发崩溃前的步骤…",
+  "CRASH_REPORT_PREVIEW_LABEL": "诊断摘要（已脱敏）",
+  "CRASH_REPORT_OPEN_LOG_FOLDER": "打开日志目录",
+  "CRASH_REPORT_COPY": "复制报告",
+  "CRASH_REPORT_COPIED": "报告已复制到剪贴板。",
+  "CRASH_REPORT_COPY_FAILED": "无法将报告复制到剪贴板。",
+  "CRASH_REPORT_GITHUB": "在 GitHub 上报告",
+  "CRASH_REPORT_GITHUB_OPENED": "已复制报告并在浏览器中打开 GitHub Issues。",
+  "CRASH_REPORT_GITHUB_FAILED": "无法在浏览器中打开 GitHub Issues。",
+  "TRIGGER_TEST_CRASH": "触发测试崩溃"
 }

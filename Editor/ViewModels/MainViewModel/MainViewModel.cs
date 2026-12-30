@@ -527,6 +527,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public string Game => LocaleService.Get("GAME");
     public string GameConfigLabel => LocaleService.Get("GAME_CONFIG");
     public string PerformanceMonitor => LocaleService.Get("PERFORMANCE_MONITOR");
+    public string TriggerTestCrash => LocaleService.Get("TRIGGER_TEST_CRASH");
+    public bool ShowDevelopmentCrashTest => EditorVersionService.IsDevelopment;
     public string ReloadModule => LocaleService.Get("RELOAD_MODULE");
     public string NewBlueprint => LocaleService.Get("NEW_BLUEPRINT");
     public string NewAnimation => LocaleService.Get("NEW_ANIMATION");

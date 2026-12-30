@@ -41,6 +41,7 @@ MANAGED_INPUTS = (
     "*.editorconfig",
     "*.manifest",
     "Editor/Assets/*",
+    "Launcher/*",
     "tools/build_toolchain.py",
     "*NuGet.Config",
     "*nuget.config",

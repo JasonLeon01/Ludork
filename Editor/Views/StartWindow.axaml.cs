@@ -87,6 +87,11 @@ public partial class StartWindow : Window
             await app.showPluginManagerAsync(this);
     }
 
+    private void onTriggerTestCrash(object? sender, EventArgs args)
+    {
+        throw new InvalidOperationException("Test crash triggered from Ludork StartWindow.");
+    }
+
     private void onDragOver(object? sender, DragEventArgs args)
     {
         args.DragEffects = getDroppedProject(args) is null ? DragDropEffects.None : DragDropEffects.Copy;

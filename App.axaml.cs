@@ -22,6 +22,7 @@ public partial class App : Application
     private IClassicDesktopStyleApplicationLifetime? desktopLifetime;
     private readonly List<string> initialProjects = [];
     private bool ready;
+    internal static EditorCrashReport? PendingCrashReport { get; set; }
     internal EditorNotificationService? Notifications { get; private set; }
 
     public override void Initialize()
@@ -37,6 +38,14 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            if (PendingCrashReport is EditorCrashReport crashReport)
+            {
+                desktopLifetime = desktop;
+                desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+                desktop.MainWindow = new CrashReportWindow(crashReport);
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
             desktopLifetime = desktop;
             Dispatcher.UIThread.UnhandledException += onUiThreadUnhandledException;
             EditorLog.SetContextProvider(getOpenProjectPathsSnapshot);
