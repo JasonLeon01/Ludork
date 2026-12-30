@@ -10,6 +10,8 @@ Choose **Game → New Blueprint** (or create one from File Explorer), pick a par
 
 A Blueprint key is its case-preserving path relative to `Data/Blueprints` using `/` separators without `.json` (for example `Actors/Guard`), corresponding to the class reference `Data.Blueprints.Actors.Guard`. Key inputs accept an optional `.json` suffix and normalise backslashes and surrounding whitespace. In full class references, every dot separates a module segment (`Data.Blueprints.Actors.json` maps to key `Actors/json`).
 
+In a Blueprint’s `parent` field, `Data.Blueprints.Actors/Guard` and `Data.Blueprints.Actors\Guard` both refer to `Data.Blueprints.Actors.Guard`. Inheritance and Cast use the same class for all three spellings.
+
 ## Class and instance values
 
 Class attributes provide defaults that map instances can override. Fields listed in `InvalidVars` stay hidden from ordinary editing.

@@ -34,6 +34,6 @@ Set `collisionEnabled` on the Actor to block movement through the group. Each vi
 
 Use the [stable instance IDs](<../../Lua and Blueprint Scripting/Global and Core Modules/Core Modules/Engine/Gameplay Types.md#instancedspritecomponent>) from hit results or `getInstanceIds()` to change individual sprites. List numbers can shift when another entry is deleted. Lua and Blueprint nodes can animate a sprite by changing its texture rectangle.
 
-In a Blueprint graph, connect the `component` output of **Get Instanced Sprite Component** to the `self` input of **Add Instance** or another instance node. This lookup keeps working after you rename the group. If the Actor might have no group, use **Is Valid Value** and branch before calling the method. **Find Component by Name** returns the more general `Engine.Component` type.
+Pass the exact group name, for example `Trees`, to **Find Component by Name**. Connect its `component` output to [**Cast To InstancedSpriteComponent**](<../../Lua and Blueprint Scripting/Blueprint Scripting/Execution Flow Events and Variables.md#typed-connections>). Connect `result` to **Is Valid Value** and to the `self` input of **Add Instance**. Use **IF** to run **Add Instance** only when the result is valid. Update the lookup if you rename the group.
 
 For an unconnected `instance` or `instances` input on an add or update node, open the value editor and enter the frame coordinates in pixels. The target atlas is chosen at runtime.

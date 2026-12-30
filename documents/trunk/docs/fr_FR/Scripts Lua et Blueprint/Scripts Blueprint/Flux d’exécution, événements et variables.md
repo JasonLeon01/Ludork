@@ -83,6 +83,10 @@ Le validateur de graphe vérifie les connexions des broches de données par rapp
 - **`any`** : Autorise des connexions dynamiques dont les valeurs réelles au runtime sont vérifiées à l’invocation.
 - **Énumérations** : Les broches d’énumération conservent leur schéma d’énumération, mais vérifient la compatibilité à l’aide du type sous-jacent du module : `string`, `bool`, `int` ou `float`. Elles se connectent aux broches scalaires compatibles et à d’autres énumérations compatibles, y compris à l’intérieur de conteneurs et d’unions. Les énumérations d’entiers se connectent aux entrées `float` ; les énumérations `float` ne peuvent pas se connecter aux entrées `int`. Les valeurs n’ont pas besoin de correspondre à un choix nommé actuel.
 
+**Cast To** vérifie si un objet appartient à une classe native, à une classe Lua ou à un Blueprint du projet. Ce nœud pur possède une entrée de données `value` et une sortie `result` du type choisi. Il renvoie le même objet si celui-ci appartient à la classe cible ou à une sous-classe. Si l’entrée est vide ou incompatible, il renvoie `nil`. Vérifiez le résultat avec **Is Valid Value** et utilisez **IF** avant d’appeler une méthode sur cet objet. Les services marqués `StaticOnly`, comme `GlobalCore.Display`, proposent des fonctions utilisables dans les graphes, mais ne peuvent pas servir de cibles à **Cast To**.
+
+Par exemple, reliez une sortie `Actor` à **Cast To Character**, puis utilisez la broche `Character` obtenue pour appeler des méthodes qui exigent un receveur `Character`. Pour un Blueprint du projet, vérifiez le chemin complet dans le titre du nœud (par exemple `Cast To Actors/Guard`). Deux Blueprints partageant le même parent restent des classes distinctes : un Cast de l’un vers l’autre renvoie `nil`. Si la classe cible est introuvable, corrigez le nœud avant l’exportation.
+
 > **Remarque :** Les connexions incompatibles apparaissent en rouge après le chargement ou le collage d’un graphe, avec une infobulle qui explique l’incompatibilité. Corrigez-les avant d’effectuer un enregistrement normal.
 
 ## Valeurs par défaut et références

@@ -67,9 +67,19 @@ void _updateCache();
 
 Method names exposed in Blueprint metadata must be unique within a type.
 
+For a service that exposes only static functions, use `BIND_CLASS(meta(StaticOnly = true))`. Its functions remain available in graphs, and the editor omits the service itself from the **Cast To** targets.
+
 ### Actor components
 
 For an Actor component, derive the bound class from `Component`. Use `BIND_CLASS(table_init = true)` to initialise the public fields from a table. To permit only one instance per Actor, use `BIND_CLASS(table_init = true, meta(UniqueComponent = true))` as in `LightComponent`. The restriction covers inherited components and derived types. A repeatable class such as `EmitterComponent` omits `UniqueComponent`. For the corresponding data and Lua metadata see [component definitions](<../Lua and Blueprint Scripting/Blueprint Scripting/Metadata Schema and Decorators.md#named-actor-components>).
+
+To supply a capability, inherit its native interface alongside `Component` and list `Component` and each capability interface in `LUDORK_CAST_DERIVED`. For example, a lamp that only emits light implements `LightRenderSource` and returns its colour, radius and local offset from `lightData()`. It adds no occupied cells or collision checks.
+
+An Actor collects these interfaces during component initialisation. It supports one light, one overlay (`OverlayRenderSource`), one instance batch (`InstanceRenderSource`) and multiple effects (`EffectRenderSource`) in component order. For interactive sprites, `InstanceOccupancyProvider` supplies the cell index with bounds and changes, while `InstanceCollisionProvider` provides contact bounds and checks which IDs remain valid and visible. Use matching instance IDs and slot order across the instance rendering, occupancy and collision interfaces.
+
+One component can provide several capabilities. Two different components cannot both provide the same light, overlay, instance rendering, occupancy or collision capability. The Actor checks for conflicts before attaching any component. Initialisation fails with the capability and both component names if it finds a conflict.
+
+In C++, look up a named instance with `ludork::Cast<LightComponent>(actor.findComponentByName("Lantern"))` and check the pointer before use. For a sprite hit, read or assign the component with `hit.getComponent()` or `hit.setComponent(group)`. Lua and Blueprint graphs use the `component` field.
 
 If a Lua subclass assigns a native property in `init(values)`, that assignment takes precedence even when it restores the C++ default. For example, setting `self.lightRadius = 16` leaves the radius at 16 while the engine still applies the configured `lightOffset`. A call such as `Engine.LightComponent.init(self, { lightRadius = 62 })` follows the same rule for each writable field the native table initialiser successfully sets. With a parameterless `init()`, the engine applies all configured values after construction.
 

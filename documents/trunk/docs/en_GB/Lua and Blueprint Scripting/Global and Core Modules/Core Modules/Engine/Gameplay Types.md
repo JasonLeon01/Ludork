@@ -57,8 +57,6 @@ A map position is measured in tiles. `getMapPosition()` and `getRelativeMapPosit
 | Method | Parameters | Returns | Notes |
 |---|---|---|---|
 | `findComponentByName` | `name: string` | `component: Engine.Component?` | Pure. Exact, case-sensitive lookup on this Actor. Returns `nil` if absent. See [Component](#component). |
-| `getInstancedSpriteComponent` | — | `component: Engine.InstancedSpriteComponent?` | Pure. Returns the Actor’s unique sprite group or `nil`. |
-| `getLightComponent` | — | `Engine.LightComponent?` | Lua only. Returns the configured light or `nil`. |
 | `getCollisionEnabled` | — | `bool` | Pure. |
 | `setCollisionEnabled` | `enabled: bool` | — | Exec (`default`). |
 | `isDestroyed` | — | `bool` | Pure. |
@@ -190,6 +188,8 @@ The Lua-only `setMovementPresentation(moving, facingVelocity?)` (`metadata = fal
 
 `Engine.Component` is the base class of the named components configured in [Actor Components](<../../../../Editor User Guide/Actor Components/Overview.md#configuration>). Its `name` is a read-only string. Each Actor has separate instances. Use `actor:findComponentByName(name)` to read or change public members and call methods on one instance. For example, a torch may have a Light named `Lantern`.
 
+Even for a single light or sprite group, use its exact, case-sensitive name from the component list. In Lua, check the returned object with `Class.isInstance`. In a graph, connect the output to a [Cast node](<../../../Blueprint Scripting/Execution Flow Events and Variables.md#typed-connections>) for the required class.
+
 ```lua
 local Engine = require("Engine")
 local lamp = actor:findComponentByName("Lantern")
@@ -208,7 +208,7 @@ Game code cannot add, remove, replace, rename, reorder or reattach components. `
 
 **Inherits:** `Engine.Component`
 
-Configure one [instanced sprite component](<../../../../Editor User Guide/Actor Components/InstancedSprite.md>) named `Trees` in the Blueprint. Give it an atlas at least 64 × 32 pixels in size. In `onCreate`, this example adds a sprite to the existing group and changes its frame without changing its ID. You can also use `self:getInstancedSpriteComponent()` to find the group regardless of its name.
+Configure one [instanced sprite component](<../../../../Editor User Guide/Actor Components/InstancedSprite.md>) named `Trees` in the Blueprint. Give it an atlas at least 64 × 32 pixels in size. In `onCreate`, this example adds a sprite to the existing group and changes its frame without changing its ID.
 
 ```lua
 local Engine = require("Engine")
@@ -276,9 +276,8 @@ Magic Tower and Bullet Hell dispatch these events during movement. For your own 
 
 ```lua
 function Pickups:onInstanceOverlap(other, hits)
-    local group = self:getInstancedSpriteComponent()
     for _, hit in ipairs(hits) do
-        if hit.actor == self and hit.component ~= nil and hit.component == group then
+        if hit.actor == self and hit.component ~= nil then
             hit.component:removeInstance(hit.instanceId)
         end
     end

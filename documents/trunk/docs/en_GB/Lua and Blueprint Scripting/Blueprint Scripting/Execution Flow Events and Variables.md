@@ -83,6 +83,10 @@ The graph validator checks data pin connections against the declared types:
 - **`any`**: Allows dynamic connections whose actual runtime values are checked on invocation.
 - **Enums**: Enum pins preserve their enum schema but check compatibility using the module's underlying `string`, `bool`, `int` or `float` type. They connect to compatible scalar pins and other compatible enums, including inside containers and unions. Integer enums connect to `float` inputs; `float` enums cannot connect to `int` inputs. Values do not need to match a current named choice.
 
+**Cast To** checks whether an object belongs to a particular class. Choose a native class, a Lua class or a project Blueprint as the target. The pure node has one data input (`value`) and a typed output (`result`). It returns the same object for the target class or a subclass, and `nil` for an empty input or an incompatible object. Test the result with **Is Valid Value** and use **IF** before calling a method on it. Classes marked `StaticOnly`, such as `GlobalCore.Display`, provide callable functions but cannot be Cast targets.
+
+For example, connect an `Actor` output to **Cast To Character**, then use the resulting `Character` pin to call methods that require a `Character` receiver. For a project Blueprint, check its full path in the node title (for example `Cast To Actors/Guard`). Two Blueprints with the same parent remain distinct classes, so casting between them returns `nil`. If the target class is missing, fix the node before exporting.
+
 > **Note:** Incompatible connections appear in red after loading or pasting a graph, with a tooltip explaining the mismatch. Fix them before performing a normal save.
 
 ## Defaults and references

@@ -10,6 +10,8 @@ Choisissez **Jeu → Nouveau Blueprint** (ou créez-en un depuis l’Explorateur
 
 La clé d’un Blueprint est son chemin relatif à `Data/Blueprints`, à casse préservée, avec des séparateurs `/` et sans `.json` (par exemple `Actors/Guard`), ce qui correspond à la référence de classe `Data.Blueprints.Actors.Guard`. Les champs de clé acceptent un suffixe `.json` facultatif et normalisent les barres obliques inverses et les espaces en début et fin. Dans les références de classe complètes, chaque point sépare un segment de module (`Data.Blueprints.Actors.json` correspond à la clé `Actors/json`).
 
+Dans le champ `parent` d’un Blueprint, `Data.Blueprints.Actors/Guard` et `Data.Blueprints.Actors\Guard` désignent tous deux `Data.Blueprints.Actors.Guard`. L’héritage et **Cast To** reconnaissent la même classe pour ces trois écritures.
+
 ## Valeurs de classe et d’instance
 
 Les attributs de classe fournissent des valeurs par défaut que les instances de carte peuvent surcharger. Les champs énumérés dans `InvalidVars` restent masqués dans l’éditeur de variables.

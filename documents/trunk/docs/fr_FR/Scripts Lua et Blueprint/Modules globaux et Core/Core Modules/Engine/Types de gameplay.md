@@ -57,8 +57,6 @@ Les coordonnées de carte sont exprimées en cases. `getMapPosition()` et `getRe
 | Méthode | Paramètres | Retour | Notes |
 |---|---|---|---|
 | `findComponentByName` | `name: string` | `component: Engine.Component?` | Pure. Recherche le nom exact sur cet acteur en respectant la casse. Renvoie `nil` en son absence. Voir [Component](#component). |
-| `getInstancedSpriteComponent` | — | `component: Engine.InstancedSpriteComponent?` | Fonction pure. Renvoie l’unique groupe de sprites de cet acteur ou `nil`. |
-| `getLightComponent` | — | `Engine.LightComponent?` | Lua uniquement. Renvoie la lumière configurée ou `nil`. |
 | `getCollisionEnabled` | — | `bool` | Pure. |
 | `setCollisionEnabled` | `enabled: bool` | — | Exécution (`default`). |
 | `isDestroyed` | — | `bool` | Pure. |
@@ -190,6 +188,8 @@ La méthode réservée à Lua `setMovementPresentation(moving, facingVelocity?)`
 
 `Engine.Component` est la classe de base des composants nommés configurés dans [Composants d’acteur](<../../../../Guide de l’éditeur/Composants d’acteur/Vue d’ensemble.md#configuration>). Son champ `name` est une chaîne en lecture seule. Chaque acteur possède ses propres instances. Utilisez `actor:findComponentByName(name)` pour accéder à une instance, modifier ses membres publics ou appeler ses méthodes. La recherche renvoie le composant actif ou `nil`. Une torche peut par exemple avoir un composant Light nommé `Lantern`.
 
+Même pour une seule lumière ou un seul groupe de sprites, reprenez le nom exact indiqué dans la liste des composants en respectant la casse. En Lua, vérifiez le type avec `Class.isInstance`. Dans un graphe, reliez la sortie à un [nœud Cast](<../../../Scripts Blueprint/Flux d’exécution, événements et variables.md#connexions-typées>) pour la classe souhaitée.
+
 ```lua
 local Engine = require("Engine")
 local lamp = actor:findComponentByName("Lantern")
@@ -208,7 +208,7 @@ Le code du jeu ne peut pas ajouter, supprimer, remplacer, renommer, réordonner 
 
 **Hérite de :** `Engine.Component`
 
-Dans le Blueprint, configurez un [composant de sprites instanciés](<../../../../Guide de l’éditeur/Composants d’acteur/InstancedSprite.md>) nommé `Trees` avec un atlas d’au moins 64 × 32 pixels. Dans `onCreate`, cet exemple ajoute un sprite au groupe existant et change son image sans modifier son identifiant. Vous pouvez aussi utiliser `self:getInstancedSpriteComponent()` pour retrouver le groupe quel que soit son nom.
+Dans le Blueprint, configurez un [composant de sprites instanciés](<../../../../Guide de l’éditeur/Composants d’acteur/InstancedSprite.md>) nommé `Trees` avec un atlas d’au moins 64 × 32 pixels. Dans `onCreate`, cet exemple ajoute un sprite au groupe existant et change son image sans modifier son identifiant.
 
 ```lua
 local Engine = require("Engine")
@@ -276,9 +276,8 @@ Les modèles Tour magique et Tir en barrage émettent ces événements pendant l
 
 ```lua
 function Pickups:onInstanceOverlap(other, hits)
-    local group = self:getInstancedSpriteComponent()
     for _, hit in ipairs(hits) do
-        if hit.actor == self and hit.component ~= nil and hit.component == group then
+        if hit.actor == self and hit.component ~= nil then
             hit.component:removeInstance(hit.instanceId)
         end
     end

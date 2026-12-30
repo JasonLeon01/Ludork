@@ -10,6 +10,8 @@
 
 蓝图键是相对于 `Data/Blueprints`、保留大小写、以 `/` 分隔且不含 `.json` 的路径（例如 `Actors/Guard`），对应类引用 `Data.Blueprints.Actors.Guard`。键输入框接受可选的 `.json` 后缀，并自动规范化反斜杠与首尾空白。完整类引用中的每个点号都分隔一个模块段（`Data.Blueprints.Actors.json` 对应键 `Actors/json`）。
 
+在蓝图的 `parent` 字段中，`Data.Blueprints.Actors/Guard` 和 `Data.Blueprints.Actors\Guard` 都指向 `Data.Blueprints.Actors.Guard`。继承和 Cast 会将这三种写法识别为同一个类。
+
 ## 类值与实例值
 
 类属性提供默认值，地图实例可以逐项覆盖。常规编辑界面会隐藏 `InvalidVars` 中列出的字段。

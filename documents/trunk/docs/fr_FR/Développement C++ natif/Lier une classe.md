@@ -67,9 +67,19 @@ void _updateCache();
 
 Les noms de méthode exposés dans les métadonnées Blueprint doivent être uniques au sein d’un type.
 
+Pour un service qui expose uniquement des fonctions statiques, utilisez `BIND_CLASS(meta(StaticOnly = true))`. Ses fonctions restent disponibles dans les graphes et l’éditeur exclut le service des cibles de **Cast To**.
+
 ### Composants d’acteur
 
 Pour créer un composant d’acteur, dérivez la classe liée de `Component`. Utilisez `BIND_CLASS(table_init = true)` pour initialiser les champs publics depuis une table. Pour autoriser une seule instance par acteur, écrivez `BIND_CLASS(table_init = true, meta(UniqueComponent = true))` comme dans `LightComponent`. La limite inclut les composants hérités et les types dérivés. Une classe réutilisable comme `EmitterComponent` omet `UniqueComponent`. Pour les données et les métadonnées Lua correspondantes, voir les [déclarations de composants](<../Scripts Lua et Blueprint/Scripts Blueprint/Schéma des métadonnées et décorateurs.md#composants-nommés-des-acteurs>).
+
+Pour fournir une capacité, faites hériter la classe de `Component` et des interfaces natives correspondantes, puis indiquez `Component` et chaque interface de capacité dans `LUDORK_CAST_DERIVED`. Par exemple, une lampe qui sert uniquement à éclairer la scène implémente `LightRenderSource` et renvoie la couleur, le rayon et le décalage local depuis `lightData()`, sans ajouter de cases occupées ni de tests de collision.
+
+L’acteur recense ces interfaces à l’initialisation des composants. Il accepte une lumière, un affichage en surimpression (`OverlayRenderSource`), un lot d’instances (`InstanceRenderSource`) et plusieurs effets (`EffectRenderSource`) traités dans l’ordre des composants. Pour les sprites interactifs, `InstanceOccupancyProvider` fournit les limites et les modifications à l’index des cases, tandis que `InstanceCollisionProvider` fournit les limites de contact et vérifie la validité et la visibilité des instances. Conservez des identifiants et un ordre d’emplacements cohérents entre le rendu, l’occupation et les collisions d’instances.
+
+Un composant peut fournir plusieurs capacités. Pour la lumière, la surimpression, le rendu des instances, leur occupation des cases et leurs collisions, chaque capacité ne peut avoir qu’un seul fournisseur. L’acteur vérifie les conflits avant de rattacher les composants. En cas de conflit, l’initialisation échoue et le message indique la capacité et les noms des deux composants.
+
+En C++, recherchez un composant nommé avec `ludork::Cast<LightComponent>(actor.findComponentByName("Lantern"))` et vérifiez le pointeur avant de l’utiliser. Pour un contact avec un sprite, utilisez `hit.getComponent()` ou `hit.setComponent(group)` pour lire ou affecter le composant. Lua et les graphes Blueprint utilisent le champ `component`.
 
 Si une sous-classe Lua affecte une valeur à une propriété native dans `init(values)`, cette valeur est prioritaire, même si elle correspond à la valeur par défaut en C++. Par exemple, après `self.lightRadius = 16`, le rayon reste à 16 et le moteur applique le décalage `lightOffset` configuré. Un appel tel que `Engine.LightComponent.init(self, { lightRadius = 62 })` suit la même règle pour chaque champ modifiable que le constructeur natif initialise à partir de la table. Avec un `init()` sans paramètre, le moteur applique toutes les valeurs configurées après la construction.
 
