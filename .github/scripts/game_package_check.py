@@ -107,7 +107,11 @@ def gameplay_projects(event: str) -> list[Path]:
     sources = discover(ROOT)
     if event == "push":
         before, after = os.environ["BEFORE_SHA"], os.environ["AFTER_SHA"]
-        if before != "0" * 40:
+        base = subprocess.run(["git", "cat-file", "-e", before])
+        if base.returncode == 1:
+            print(f"Push base {before} is unavailable. Checking all gameplay templates.", flush=True)
+        else:
+            base.check_returncode()
             changed = {path.split("/", 2)[1].upper() for path in diff_paths(before, after)
                        if path.startswith("GameTemplates/")}
             sources = {key: source for key, source in sources.items() if key in changed}
