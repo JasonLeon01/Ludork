@@ -81,7 +81,7 @@ public sealed class BlueprintVariableFieldBuilder
 
     public bool IsTypeAssignable(string source, string target)
     {
-        return metadataService.IsTypeAssignable(source, target);
+        return gameData.BlueprintClasses.Casts.IsAssignable(source, target, metadataService.IsTypeAssignable);
     }
 
     public bool IsGeneralDataSelector(ResolvedBlueprintClass resolved, string fieldName)

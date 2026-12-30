@@ -30,6 +30,7 @@ public sealed class LuaMetadataService
     public LuaEnumService Enums { get; }
 
     public string ProjectPath => files.ProjectPath;
+    internal bool HasClassDeclaration(string type) => hierarchy.Stubs.Contains(type);
     internal long CacheRevision => files.CacheRevision;
 
     public long Revision

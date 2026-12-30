@@ -13,7 +13,7 @@ internal sealed class BlueprintValidationWorker : IDisposable
         IReadOnlyDictionary<string, JsonObject>? generalData = null)
     {
         Metadata = reads.CreateMetadata(strictReads);
-        Resolver = new BlueprintClassResolver(Metadata, key => blueprints.GetValueOrDefault(key));
+        Resolver = new BlueprintClassResolver(Metadata, blueprints);
         read = Resolver.BeginBatch();
         Validation = new BlueprintValidationService(projectPath, blueprints, generalData ??
             new Dictionary<string, JsonObject>(StringComparer.Ordinal), enums, Metadata, Resolver);

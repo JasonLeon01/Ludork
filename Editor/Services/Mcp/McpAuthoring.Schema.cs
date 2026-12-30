@@ -14,8 +14,9 @@ internal static partial class McpAuthoring
         + "materialParameters (object) and instances (ordered array). Each item accepts textureRect [[x,y,width,height]] "
         + "(all zeros for the full atlas), position and origin [x,y] in local pixels, rotation in degrees, scale [x,y], "
         + "color [r,g,b,a] in 0..255 and visible (boolean). Replace the instances array in full. "
-        + "Use the pure Engine.Actor.getInstancedSpriteComponent node for a typed receiver on sprite instance nodes. "
-        + "Check for nil when the component is optional. Runtime instance IDs are not saved. The Actor's collisionEnabled controls the whole group.";
+        + "Pass the exact component name to Engine.Actor.findComponentByName and connect component to Cast.Engine.InstancedSpriteComponent.value. "
+        + "Guard the result with IsValidValue and IF before using it as the receiver of an instance method. "
+        + "Runtime instance IDs are not saved. The Actor's collisionEnabled controls the whole group.";
 
     private const string ParticleFields = "Use integer simulationRate (1..240) and seed (0..16777215). "
         + "Supply complete tracks and/or soundTracks arrays. All track names must be unique. "

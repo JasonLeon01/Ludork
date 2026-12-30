@@ -72,6 +72,8 @@ public sealed class BlueprintNodeDefinitionCatalog
                 isContextRelevant(member, contextTypes));
         }
 
+        result.AddRange(classResolver.Casts.Definitions);
+
         if (resolved?.RootType is not null)
         {
             foreach (LuaNodeMemberMetadata member in metadataService.GetNodeMembers(
@@ -141,7 +143,7 @@ public sealed class BlueprintNodeDefinitionCatalog
             LuaNodeMemberMetadata? member = members.FirstOrDefault(value => value.Name == eventName);
             List<BlueprintGraphPortDefinition> ports = member is null
                 ? [new BlueprintGraphPortDefinition("in", BlueprintGraphPortKind.Exec, BlueprintGraphPortDirection.Input, 0)]
-                : createDefinition(member, runtimePath, [], true, true).Ports
+                : createDefinition(member, runtimePath, [], true, true, metadataService.Enums.Read).Ports
                     .Where(port => port.Direction == BlueprintGraphPortDirection.Input).ToList();
             if (!ports.Any(port => port.Kind == BlueprintGraphPortKind.Exec))
                 ports.Insert(0, new BlueprintGraphPortDefinition("in", BlueprintGraphPortKind.Exec, BlueprintGraphPortDirection.Input, 0));
@@ -257,15 +259,27 @@ public sealed class BlueprintNodeDefinitionCatalog
             runtimePath,
             runtimeAliases,
             isParent,
-            isContextRelevant));
+            isContextRelevant,
+            metadataService.Enums.Read));
     }
 
-    private BlueprintGraphNodeDefinition createDefinition(
+    internal static BlueprintGraphNodeDefinition CreateCastDefinition(LuaTypeReference target)
+    {
+        string path = BlueprintCastCatalog.Path(target.QualifiedName);
+        LuaNodeMemberMetadata member = new("Cast", LuaNodeMemberKind.Function,
+            [new LuaNodeParameterMetadata("value", new LuaTypeReference(null, "any"), true, null)],
+            [new LuaNodeReturnMetadata("result", target)], [], [], null, [], [], null, true, [], target);
+        return createDefinition(member, path, [path], false, true, null, path);
+    }
+
+    private static BlueprintGraphNodeDefinition createDefinition(
         LuaNodeMemberMetadata member,
         string runtimePath,
         IReadOnlyList<string> runtimeAliases,
         bool isParent,
-        bool isContextRelevant)
+        bool isContextRelevant,
+        Func<LuaMetadataType, LuaEnumDefinition>? resolveEnum,
+        string? metadataPath = null)
     {
         List<BlueprintGraphPortDefinition> ports = [];
         IReadOnlyList<string> executionOutputs = member.Pure
@@ -296,10 +310,10 @@ public sealed class BlueprintNodeDefinitionCatalog
                 parameter.Type.QualifiedName,
                 index,
                 true,
-                parameter.Type.Schema.ContainsEnum ? null : getParameterDefault(parameter),
+                parameter.Type.Schema.ContainsEnum ? null : getParameterDefault(parameter, resolveEnum),
                 parameterMeta,
-                metadataService.Enums.Read,
-                parameter.Type.Schema.ContainsEnum ? () => getParameterDefault(parameter) : null));
+                resolveEnum,
+                parameter.Type.Schema.ContainsEnum ? () => getParameterDefault(parameter, resolveEnum) : null));
         }
 
         for (int index = 0; index < executionOutputs.Count; index++)
@@ -328,7 +342,7 @@ public sealed class BlueprintNodeDefinitionCatalog
             ports,
             member.Meta,
             runtimeAliases,
-            member.RuntimePath,
+            metadataPath ?? member.RuntimePath,
             member.Name,
             member.DeclaringType,
             isParent,
@@ -441,11 +455,12 @@ public sealed class BlueprintNodeDefinitionCatalog
             : [];
     }
 
-    private JsonNode? getParameterDefault(LuaNodeParameterMetadata parameter)
+    private static JsonNode? getParameterDefault(LuaNodeParameterMetadata parameter,
+        Func<LuaMetadataType, LuaEnumDefinition>? resolveEnum)
     {
         if (parameter.HasDefaultValue)
             return parameter.DefaultValue?.DeepClone();
-        return LuaMetadataValueDefaults.TryCreateLiteral(parameter.Type.Schema, out JsonNode? value, metadataService.Enums.Read)
+        return LuaMetadataValueDefaults.TryCreateLiteral(parameter.Type.Schema, out JsonNode? value, resolveEnum)
             ? value
             : null;
     }

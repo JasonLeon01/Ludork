@@ -2,7 +2,7 @@
 
 #include <CoreMinimal.hpp>
 
-BIND_CLASS()
+BIND_CLASS(meta(StaticOnly = true))
 class ScreenEffects {
 public:
     static void applyScreenTonePass();

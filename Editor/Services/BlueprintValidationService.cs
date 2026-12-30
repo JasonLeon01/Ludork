@@ -681,7 +681,7 @@ public sealed class BlueprintValidationService
         {
             sourceType = parameter.TypeName;
         }
-        if (sourceType is not null && !metadataService.IsTypeAssignable(sourceType, target.TypeName))
+        if (sourceType is not null && !classResolver.Casts.IsAssignable(sourceType, target.TypeName, metadataService.IsTypeAssignable))
             errors.Add($"{path} cannot connect {sourceType} to {target.TypeName}");
     }
 

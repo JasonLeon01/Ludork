@@ -172,6 +172,8 @@ public sealed partial class ReferenceIndexService
         string content = quote is not null ? text[1..^1] : text;
         if (section == "UI" && content.StartsWith("Project:", StringComparison.Ordinal))
             content = "Project:" + newKey;
+        else if (section == "Blueprints" && BlueprintCastCatalog.ProjectTarget(content) is not null)
+            content = BlueprintCastCatalog.Path(BlueprintReference.ToReference(newKey));
         else if (section == "Blueprints" && BlueprintReference.IsReference(content))
             content = BlueprintReference.ToReference(newKey);
         else if (content.StartsWith("Data." + section + ".", StringComparison.Ordinal))

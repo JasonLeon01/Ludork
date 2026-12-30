@@ -4,7 +4,7 @@
 
 #include <GlobalRuntimeApi.hpp>
 
-BIND_CLASS()
+BIND_CLASS(meta(StaticOnly = true))
 class LUDORK_GLOBAL_API FontManager {
 public:
     struct Impl;

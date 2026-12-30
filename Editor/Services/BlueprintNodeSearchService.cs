@@ -27,13 +27,17 @@ public sealed class BlueprintNodeSearchService : IDisposable
         try
         {
             Types = gameData.Metadata.CaptureTypeSnapshot(cancellationToken);
+            Types.Casts = gameData.BlueprintClasses.Casts;
             IsCurrent = true;
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             Error = error.Message;
         }
-        refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        refreshTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.UIThread)
+        {
+            Interval = TimeSpan.FromMilliseconds(150),
+        };
         refreshTimer.Tick += onRefresh;
     }
 
@@ -80,21 +84,28 @@ public sealed class BlueprintNodeSearchService : IDisposable
 
     private void onFileChanged(object sender, FileSystemEventArgs args)
     {
-        if (affectsTypes(args.FullPath))
+        if (affectsTypes(args.FullPath) || args.ChangeType is WatcherChangeTypes.Created or WatcherChangeTypes.Deleted
+            && isMetadataSource(args.FullPath))
             Dispatcher.UIThread.Post(RequestRefresh);
     }
 
     private void onFileRenamed(object sender, RenamedEventArgs args)
     {
-        if (affectsTypes(args.FullPath) || affectsTypes(args.OldFullPath))
+        if (affectsTypes(args.FullPath) || affectsTypes(args.OldFullPath)
+            || isMetadataSource(args.FullPath) || isMetadataSource(args.OldFullPath))
             Dispatcher.UIThread.Post(RequestRefresh);
     }
+
+    private static bool isMetadataSource(string path) => path.EndsWith(RuntimeConstants.LuaSourceExtension, StringComparison.OrdinalIgnoreCase)
+        && File.Exists(path[..^RuntimeConstants.LuaSourceExtension.Length] + RuntimeConstants.MetadataSourceSuffix);
 
     private void onWatcherError(object sender, ErrorEventArgs args) => Dispatcher.UIThread.Post(RequestRefresh);
 
     private void onDocumentsChanged(object? sender, EditorDocumentsChangedEventArgs args)
     {
-        if (args.Reset)
+        if (args.Reset || args.Changes.Any(change => change.Section == "Blueprints"
+                && (change.IdentityChanged || change.Key is string key
+                    && Types?.Casts?.HasParent(key, gameData.GetReferenceSection("Blueprints").GetValueOrDefault(key)) != true)))
         {
             RequestRefresh();
             return;
@@ -170,6 +181,7 @@ public sealed class BlueprintNodeSearchService : IDisposable
         {
             using IDisposable preparedRead = prepared.Metadata.BeginPreparedRead();
             using BlueprintClassResolver classes = new(gameData, prepared.Metadata);
+            prepared.Types.Casts = classes.Casts;
             Validating?.Invoke(this, new BlueprintNodeSearchValidationEventArgs(prepared.Metadata, classes));
         }
         catch (Exception error) when (error is IOException or InvalidDataException

@@ -14,7 +14,7 @@ struct lua_State;
 class SoundFilter;
 class MusicFilter;
 
-BIND_CLASS()
+BIND_CLASS(meta(StaticOnly = true))
 class LUDORK_GLOBAL_API AudioManager {
 private:
     enum class SoundCategory {

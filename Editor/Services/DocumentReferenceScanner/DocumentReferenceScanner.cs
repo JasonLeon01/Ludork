@@ -133,7 +133,7 @@ internal sealed partial class DocumentReferenceScanner
         cancellationToken.ThrowIfCancellationRequested();
         if (sourceId.Length == 0 || targetId.Length == 0 || sourceId == targetId
             && !sourceId.StartsWith("generalMember:", StringComparison.Ordinal)
-            && kind is not "generalType" and not "generalTypeValue" and not "generalTypeDependency")
+            && kind is not "generalType" and not "generalTypeValue" and not "generalTypeDependency" and not "blueprintCast")
             return;
         ReferenceRecord reference = new(sourceId, targetId, kind, path, isDictionaryKey, readOnlyDepth == 0 ? path : null);
         if (seen.Add(reference))

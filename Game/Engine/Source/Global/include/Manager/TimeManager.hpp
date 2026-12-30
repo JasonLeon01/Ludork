@@ -5,7 +5,7 @@
 #include <atomic>
 #include <mutex>
 
-BIND_CLASS()
+BIND_CLASS(meta(StaticOnly = true))
 class TimeManager {
 public:
     static void init();

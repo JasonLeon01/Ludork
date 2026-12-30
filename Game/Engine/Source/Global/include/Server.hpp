@@ -5,7 +5,7 @@
 #include <Server/ServerConnectionResult.hpp>
 
 /// Connection diagnostics for the server configured when packaging the project.
-BIND_CLASS()
+BIND_CLASS(meta(StaticOnly = true))
 class LUDORK_GLOBAL_API Server {
 public:
     using ConnectionCallback = ludork::runtime::StrictFunction<void(

@@ -5,7 +5,7 @@
 
 class Camera;
 
-BIND_CLASS()
+BIND_CLASS(meta(StaticOnly = true))
 class PanoramaController {
 public:
     BIND_METHOD()

@@ -74,6 +74,8 @@ internal sealed class LuaStubTypeHierarchy
 
     public IEnumerable<string> TypeNames => bases.Keys;
 
+    public bool Contains(string name) => bases.ContainsKey(name);
+
     public IReadOnlyList<string> GetBases(string typeName)
     {
         return bases.GetValueOrDefault(typeName) ?? [];

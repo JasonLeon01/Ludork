@@ -37,10 +37,11 @@ internal sealed class LuaMetadataHierarchy
         stubTypeHierarchy = prepared.stubTypeHierarchy;
     }
 
+    public LuaStubTypeHierarchy Stubs => stubTypeHierarchy ??= readCache?.GetStubHierarchy()
+        ?? new LuaStubTypeHierarchy(Path.Combine(files.ProjectPath, "Scripts", "stub"));
+
     public bool IsDerivedType(string source, string target)
     {
-        stubTypeHierarchy ??= readCache?.GetStubHierarchy()
-            ?? new LuaStubTypeHierarchy(Path.Combine(files.ProjectPath, "Scripts", "stub"));
         Stack<string> pending = new();
         HashSet<string> visited = new(StringComparer.Ordinal);
         pending.Push(source);
@@ -56,7 +57,7 @@ internal sealed class LuaMetadataHierarchy
                 foreach (LuaTypeReference parent in metadata.Bases)
                     pending.Push(parent.WithDefaultModule(metadata.Type.ModuleName).QualifiedName);
             }
-            foreach (string parent in stubTypeHierarchy.GetBases(current))
+            foreach (string parent in Stubs.GetBases(current))
                 pending.Push(parent);
         }
         return false;

@@ -51,19 +51,20 @@ ResolvedClass ClassRuntimeFacade::resolve(
     const std::optional<std::string>& root) const {
     ludork::runtime::RuntimeScope runtime;
     const auto [classType, classDataValue] =
-        resolveClass(RuntimeValue(classPath),
+        resolveClass(normalizeClassPath(classPath),
                      root.has_value() ? RuntimeValue(*root) : RuntimeValue());
     return {intern(classType), classDataValue};
 }
 
 RuntimeValue ClassRuntimeFacade::classData(const std::string& classPath) const {
     ludork::runtime::RuntimeScope runtime;
-    return std::get<1>(resolveClass(RuntimeValue(classPath), RuntimeValue()));
+    return std::get<1>(
+        resolveClass(normalizeClassPath(classPath), RuntimeValue()));
 }
 
 bool ClassRuntimeFacade::containsCached(const std::string& classPath) const {
     ludork::runtime::RuntimeScope runtime;
-    return resolverState().records.contains(classPath);
+    return resolverState().records.contains(normalizeClassPath(classPath));
 }
 
 std::optional<std::string> ClassRuntimeFacade::findCachedPathByName(

@@ -1,5 +1,6 @@
 #include <LudorkGenerated/ResourceFileConstants.hpp>
 #include <Runtime/RuntimeProviderFacade.hpp>
+#include <StringUtils.hpp>
 #include <ClassRuntimeProtocol.hpp>
 #include <Runtime/RuntimeReference.hpp>
 #include <Runtime/RuntimeReflection.hpp>
@@ -24,6 +25,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -50,6 +52,7 @@ RuntimeHandle requireModuleTable(const std::string& moduleName) {
 namespace {
 
 constexpr const char* resolverMetatable = "Ludork.Runtime.ClassRuntimeState";
+constexpr std::string_view blueprintPrefix = "Data.Blueprints.";
 
 int destroyResolver(lua_State* state) {
     auto* storage = static_cast<std::unique_ptr<ClassRuntimeState>*>(
@@ -173,12 +176,27 @@ RuntimeValue moduleClass(const RuntimeValue& rawModule,
     return !member.isNil() ? member : RuntimeValue();
 }
 
-std::tuple<RuntimeValue, RuntimeValue> resolveClass(
-    const RuntimeValue& rawPath, const RuntimeValue& rawRoot) {
-    if (!is<std::string>(rawPath)) {
-        return {RuntimeValue(), RuntimeValue()};
+std::string normalizeClassPath(std::string_view path) {
+    using ludork::standard::asciiTrim;
+    const auto reference = asciiTrim(asciiTrim(path), "/\\");
+    if (!reference.starts_with(blueprintPrefix)) {
+        return std::string(path);
     }
-    const std::string classPath = as<std::string>(rawPath);
+    const auto key =
+        asciiTrim(reference.substr(blueprintPrefix.size()), "./\\");
+    std::string result(blueprintPrefix);
+    result.append(key);
+    std::replace_if(
+        result.begin(), result.end(),
+        [](char c) {
+            return c == '/' || c == '\\';
+        },
+        '.');
+    return result;
+}
+
+std::tuple<RuntimeValue, RuntimeValue> resolveClass(
+    const std::string& classPath, const RuntimeValue& rawRoot) {
     ClassRuntimeState& state = resolverState();
     const auto cached = state.records.find(classPath);
     if (cached != state.records.end()) {
@@ -246,15 +264,10 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
     if (!is<std::string>(rawParentPath)) {
         throw std::runtime_error("Class parent is missing: " + classPath);
     }
-    const std::string parentPath = as<std::string>(rawParentPath);
-    const auto parentEntry = state.records.find(parentPath);
-    RuntimeValue parentClass =
-        parentEntry != state.records.end()
-            ? RuntimeValue(parentEntry->second->classType)
-            : RuntimeValue();
-    if (!isTable(parentClass)) {
-        parentClass = std::get<0>(resolveClass(rawParentPath, rawRoot));
-    }
+    const std::string parentPath =
+        normalizeClassPath(as<std::string>(rawParentPath));
+    const RuntimeValue parentClass =
+        std::get<0>(resolveClass(parentPath, rawRoot));
     if (!isTable(parentClass)) {
         throw std::runtime_error("Class parent was not resolved: " +
                                  parentPath);
@@ -283,7 +296,7 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
     }
     const bool scriptMixin =
         hasLocalScriptMixin ? as<bool>(rawLocalScriptMixin) : parentScriptMixin;
-    const bool parentIsBlueprint = parentPath.starts_with("Data.Blueprints.");
+    const bool parentIsBlueprint = parentPath.starts_with(blueprintPrefix);
     if (parentIsBlueprint && hasLocalScriptMixin &&
         scriptMixin != parentScriptMixin) {
         throw std::runtime_error(

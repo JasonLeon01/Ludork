@@ -11,6 +11,9 @@ namespace Ludork.Services;
 public sealed partial class BlueprintClassResolver : IDisposable
 {
     private readonly EditorDocumentRegistry? documents;
+    private readonly IReadOnlyDictionary<string, JsonObject>? blueprints;
+    private BlueprintCastCatalog? casts;
+    private long castRevision = -1;
     private readonly Func<string, JsonObject?> readBlueprint;
     private readonly LuaMetadataService metadataService;
     private readonly BlueprintAttributeSchema attributeSchema;
@@ -24,8 +27,28 @@ public sealed partial class BlueprintClassResolver : IDisposable
         : this(metadataService, key => gameData.Blueprints.BlueprintsData.TryGetValue(key, out BlueprintDefinitionSnapshot? blueprint)
             ? blueprint.ToJson() : null)
     {
+        blueprints = gameData.GetReferenceSection("Blueprints");
         documents = gameData.Documents;
         documents.ContentInvalidated += onContentInvalidated;
+    }
+
+    internal BlueprintClassResolver(LuaMetadataService metadata, IReadOnlyDictionary<string, JsonObject> blueprints)
+        : this(metadata, key => blueprints.GetValueOrDefault(key))
+    {
+        this.blueprints = blueprints;
+    }
+
+    internal BlueprintCastCatalog Casts
+    {
+        get
+        {
+            if (casts is null || castRevision != metadataService.CacheRevision)
+            {
+                casts = new BlueprintCastCatalog(metadataService, blueprints);
+                castRevision = metadataService.CacheRevision;
+            }
+            return casts;
+        }
     }
 
     internal BlueprintClassResolver(LuaMetadataService metadataService, Func<string, JsonObject?> readBlueprint)
@@ -55,9 +78,7 @@ public sealed partial class BlueprintClassResolver : IDisposable
 
     public ResolvedBlueprintClass Resolve(string classReference, JsonObject? overrides = null)
     {
-        string reference = BlueprintReference.IsReference(classReference)
-            ? BlueprintReference.ToReference(classReference)
-            : classReference?.Trim() ?? string.Empty;
+        string reference = BlueprintReference.NormalizeClassReference(classReference);
         if (templateCache.TryGetValue(reference, out ResolvedBlueprintTemplate? cached))
         {
             if (cached.IsCurrent(metadataService))
@@ -222,7 +243,7 @@ public sealed partial class BlueprintClassResolver : IDisposable
         HashSet<string> visited = new(StringComparer.Ordinal);
         if (!string.IsNullOrWhiteSpace(blueprintKey))
             visited.Add(blueprintKey);
-        string? parent = getParent(blueprint);
+        string parent = BlueprintReference.GetParent(blueprint);
         while (!string.IsNullOrWhiteSpace(parent) && BlueprintReference.IsReference(parent))
         {
             string key = BlueprintReference.NormalizeKey(parent);
@@ -231,7 +252,7 @@ public sealed partial class BlueprintClassResolver : IDisposable
             if (readBlueprint(key) is not JsonObject parentBlueprint)
                 throw BlueprintAttributeSchema.Error(classReference, "parent '" + parent + "' was not found");
             chain.Add((parent, parentBlueprint));
-            parent = getParent(parentBlueprint);
+            parent = BlueprintReference.GetParent(parentBlueprint);
         }
 
         if (string.IsNullOrWhiteSpace(parent))
@@ -751,12 +772,6 @@ public sealed partial class BlueprintClassResolver : IDisposable
         return (nextValue)?.DeepClone();
     }
 
-    private static string? getParent(JsonObject blueprint)
-    {
-        string? parent = blueprint["parent"] is JsonValue value && value.TryGetValue(out string? text) ? text?.Trim() : null;
-        return BlueprintReference.IsReference(parent) ? BlueprintReference.ToReference(parent) : parent;
-    }
-
     private void ensureMetadataRevision()
     {
         long revision = metadataService.CacheRevision;
@@ -769,6 +784,7 @@ public sealed partial class BlueprintClassResolver : IDisposable
     private void clearResolutionCaches()
     {
         templateCache.Clear();
+        casts = null;
         revision++;
     }
 
@@ -793,6 +809,8 @@ public sealed partial class BlueprintClassResolver : IDisposable
         }
         if (changedKeys.Count == 0)
             return;
+        if (casts is not null && changedKeys.Any(key => !casts.HasParent(key, blueprints?.GetValueOrDefault(key))))
+            casts = null;
         foreach (string reference in templateCache.Where(pair => pair.Value.DependsOn(changedKeys))
                      .Select(pair => pair.Key).ToArray())
             templateCache.Remove(reference);

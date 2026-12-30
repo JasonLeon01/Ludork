@@ -58,6 +58,12 @@ internal sealed partial class BlueprintLuaCompiler
             }
             if (member is null || module.Length == 0)
                 throw new InvalidDataException($"{name}: node {node.Index} has no declaring module");
+            if (BlueprintCastCatalog.Target(node.Definition.RuntimePath) is string typeName)
+            {
+                string target = BlueprintReference.IsReference(typeName) ? Quote(typeName) : typeReference(member.Returns[0].Type);
+                string value = compiler.debugging ? before(node, args) : args[0];
+                return after(node, $"Runtime.Cast({value}, {target})");
+            }
             if (implicitSelf && identifier(method))
                 return compiler.debugging ? after(node, $"self.{method}({before(node, args)})")
                     : $"self:{method}({string.Join(", ", args.Skip(1))})";

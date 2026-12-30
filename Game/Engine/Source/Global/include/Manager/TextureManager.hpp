@@ -6,7 +6,7 @@
 #include <Manager/TextureLoadRequest.hpp>
 #include <Manager/TextureLoadingStatistics.hpp>
 
-BIND_CLASS()
+BIND_CLASS(meta(StaticOnly = true))
 class LUDORK_GLOBAL_API TextureManager {
 public:
     using Statistics = TextureLoadingStatistics;

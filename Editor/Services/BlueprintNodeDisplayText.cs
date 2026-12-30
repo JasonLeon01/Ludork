@@ -11,6 +11,8 @@ public static class BlueprintNodeDisplayText
         BlueprintGraphNodeDefinition definition,
         string? projectPath = null)
     {
+        if (BlueprintCastCatalog.Target(definition.RuntimePath) is not null)
+            return GetGraphTitle(definition.RuntimePath, definition, projectPath);
         if (definition.RuntimePath.StartsWith("super.", StringComparison.Ordinal))
         {
             return "Parent: " + DisplayNameService.Resolve(
@@ -57,6 +59,9 @@ public static class BlueprintNodeDisplayText
         string memberName = separator >= 0 && separator < nodeFunction.Length - 1
             ? nodeFunction[(separator + 1)..]
             : nodeFunction;
+        if (BlueprintCastCatalog.Target(nodeFunction) is string target)
+            return (memberName, "Cast To ", BlueprintReference.IsReference(target)
+                ? BlueprintReference.NormalizeKey(target) : memberName);
         bool isParent = explicitDisplayName is null
             && !nodeFunction.Contains('.', StringComparison.Ordinal)
             && !string.IsNullOrWhiteSpace(memberName);

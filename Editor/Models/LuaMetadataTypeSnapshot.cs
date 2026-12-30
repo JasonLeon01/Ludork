@@ -1,3 +1,4 @@
+using Ludork.Services;
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
@@ -41,7 +42,12 @@ public sealed class LuaMetadataTypeSnapshot
         compatibleTargets = relationships.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
-    public bool IsTypeAssignable(string source, string target)
+    internal BlueprintCastCatalog? Casts { get; set; }
+
+    public bool IsTypeAssignable(string source, string target) =>
+        Casts?.IsAssignable(source, target, isAssignable) ?? isAssignable(source, target);
+
+    private bool isAssignable(string source, string target)
     {
         if (compatibleTargets.TryGetValue(source, out FrozenSet<string>? targets) && types.ContainsKey(target))
             return targets.Contains(target);

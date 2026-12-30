@@ -7,6 +7,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -60,7 +61,8 @@ void applyConfigValues(
 void initializeGeneratedInstance(lua_State* state, const std::string& classPath,
                                  const RuntimeValue& self,
                                  const RuntimeValue::Array& arguments);
+std::string normalizeClassPath(std::string_view path);
 std::tuple<RuntimeValue, RuntimeValue> resolveClass(
-    const RuntimeValue& rawPath, const RuntimeValue& rawRoot);
+    const std::string& classPath, const RuntimeValue& rawRoot);
 
 }  // namespace ludork::runtime::class_runtime_detail

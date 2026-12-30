@@ -198,6 +198,22 @@ function Runtime.Input(value, schema, module, receiver)
     return value
 end
 
+function Runtime.Cast(value, target)
+    ---@type Class.ClassType<any> | nil
+    local classType
+    if Class.isInstance(target, "string") then
+        local Data = require("Global.Data")
+        classType = Data.GetClass(target)
+    else
+        classType = Engine.resolveMetadataType(target)
+    end
+    assert(classType ~= nil, "Blueprint Cast target is unavailable")
+    if Class.isInstance(value, classType) then
+        return value
+    end
+    return nil
+end
+
 local function release(frame)
     if frame.locks then
         frame.locks[frame.key] = nil

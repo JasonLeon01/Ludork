@@ -356,6 +356,8 @@ internal sealed partial class DocumentReferenceScanner
                     continue;
                 string nodePath = $"{path}.nodeGraph.{graphPair.Key}.nodes[{index}]";
                 string? nodeFunction = JsonScalar.String(node["nodeFunction"]);
+                if (BlueprintCastCatalog.ProjectTarget(nodeFunction) is string target)
+                    addReference(sourceId, ReferenceIdentity.BlueprintNodeId(target), "blueprintCast", $"{nodePath}.nodeFunction");
                 JsonArray parameters = node["params"] as JsonArray ?? [];
                 if (nodeFunction is not null && lookup.TryGetValue(nodeFunction, out BlueprintGraphNodeDefinition? definition))
                     scanDefinitionParameterReferences(sourceId, definition, parameters, nodePath);

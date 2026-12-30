@@ -14,7 +14,7 @@ enum class WeatherType {
     SNOW = 3,
 };
 
-BIND_CLASS()
+BIND_CLASS(meta(StaticOnly = true))
 class WeatherController {
 public:
     BIND_METHOD()

@@ -406,7 +406,9 @@ public sealed partial class ReferenceIndexService : IDisposable
 
     private void addReference(string sourceId, string targetId, string kind, string path, bool isDictionaryKey = false, string? storagePath = null)
     {
-        if (sourceId.Length == 0 || targetId.Length == 0 || sourceId == targetId && !sourceId.StartsWith("generalMember:", StringComparison.Ordinal) && kind is not "generalType" and not "generalTypeValue" and not "generalTypeDependency")
+        if (sourceId.Length == 0 || targetId.Length == 0 || sourceId == targetId
+            && !sourceId.StartsWith("generalMember:", StringComparison.Ordinal)
+            && kind is not "generalType" and not "generalTypeValue" and not "generalTypeDependency" and not "blueprintCast")
             return;
         ensureNode(sourceId);
         ensureNode(targetId);

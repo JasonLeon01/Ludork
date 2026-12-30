@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Nodes;
 
 namespace Ludork.Services;
 
@@ -10,6 +11,11 @@ internal static class BlueprintReference
     {
         return normalizeInput(value).StartsWith(Prefix, StringComparison.Ordinal);
     }
+
+    public static string NormalizeClassReference(string? value) =>
+        IsReference(value) ? ToReference(value) : value?.Trim() ?? string.Empty;
+
+    public static string GetParent(JsonObject blueprint) => NormalizeClassReference(JsonScalar.String(blueprint["parent"]));
 
     public static string NormalizeKey(string? value)
     {

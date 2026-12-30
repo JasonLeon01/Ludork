@@ -3,7 +3,7 @@
 #include <CoreMinimal.hpp>
 #include <System/SceneRuntime.hpp>
 
-BIND_CLASS()
+BIND_CLASS(meta(StaticOnly = true))
 class SceneManager {
 public:
     static void bindSceneOperationThread();

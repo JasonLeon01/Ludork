@@ -51,6 +51,11 @@ function Runtime.CopyLiteral(value) end
 ---@return any
 function Runtime.Input(value, schema, module, receiver) end
 
+---@param value  any
+---@param target string | [string, string]
+---@return any
+function Runtime.Cast(value, target) end
+
 ---@param definition          table
 ---@param metadata            table
 ---@param components?         Global.Blueprint.ComponentDefinition[]

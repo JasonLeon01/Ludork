@@ -3,7 +3,7 @@
 #include <CoreMinimal.hpp>
 #include <ConfigParser.hpp>
 
-BIND_CLASS()
+BIND_CLASS(meta(StaticOnly = true))
 class System {
 public:
     BIND_METHOD(parameter_types = {ConfigParser, string})

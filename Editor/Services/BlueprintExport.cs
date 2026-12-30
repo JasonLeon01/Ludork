@@ -1,3 +1,4 @@
+using Ludork.Models;
 using MoonSharp.Interpreter;
 using System;
 using System.Collections.Generic;
@@ -73,6 +74,9 @@ internal sealed class BlueprintExport
             string scripts = Path.Combine(projectPath, RuntimeConstants.ScriptGroup);
             if (!EditorPathSandbox.TryResolve(projectPath, scripts, out _))
                 throw new InvalidDataException("Missing or invalid Scripts directory: " + scripts);
+            HashSet<string> castScripts = units.Values.SelectMany(unit => BlueprintCastCatalog.Targets(unit.Source))
+                .Where(target => !BlueprintReference.IsReference(target)).Select(target => BlueprintCastCatalog.ScriptPath(LuaTypeReference.Parse(target)))
+                .OfType<string>().ToHashSet(StringComparer.Ordinal);
             List<string> paths = [];
             collect(scripts);
             string[] hashes = EditorValidationBatch.RunFiles(paths, path =>
@@ -98,7 +102,7 @@ internal sealed class BlueprintExport
                         continue;
                     }
                     string relative = Path.GetRelativePath(projectPath, entry).Replace('\\', '/');
-                    if (!generated.Contains(relative) && (IsScriptDependency(relative)
+                    if (!generated.Contains(relative) && (IsScriptDependency(relative) || castScripts.Contains(relative)
                         || relative.StartsWith(RuntimeConstants.MixinScriptPathPrefix, StringComparison.Ordinal) && relative.EndsWith(RuntimeConstants.LuaSourceExtension, StringComparison.Ordinal)))
                         paths.Add(relative);
                 }
@@ -175,6 +179,19 @@ internal sealed class BlueprintExport
             EmbeddedContent.CanWrite(projectPath, file.Path, file.Content, externalChanges), token).All(current => current);
 
     private bool inputsChanged(Unit unit, Snapshot previous, HashSet<string> changed)
+    {
+        if (definitionChanged(unit, previous, changed))
+            return true;
+        foreach (string target in BlueprintCastCatalog.Targets(unit.Source).Where(BlueprintReference.IsReference).Distinct(StringComparer.Ordinal))
+        {
+            string id = "Data/Blueprints/" + BlueprintReference.NormalizeKey(target) + ".json";
+            if (!units.TryGetValue(id, out Unit? dependency) || definitionChanged(dependency, previous, changed))
+                return true;
+        }
+        return false;
+    }
+
+    private bool definitionChanged(Unit unit, Snapshot previous, HashSet<string> changed)
     {
         HashSet<string> visited = new(StringComparer.Ordinal);
         while (visited.Add(unit.Id))
