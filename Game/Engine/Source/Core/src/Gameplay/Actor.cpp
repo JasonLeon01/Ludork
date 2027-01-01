@@ -721,7 +721,8 @@ void Actor::_updatePositionFromParent() {
     if (parent == nullptr) {
         return;
     }
-    sf::Sprite::setPosition(parent->getPosition() + relativePosition_);
+    sf::Sprite::setPosition(parent->getPosition() + relativePosition_ +
+                            translation_);
     for (const std::shared_ptr<Actor>& child : children_) {
         child->_updatePositionFromParent();
     }
