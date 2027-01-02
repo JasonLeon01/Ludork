@@ -22,6 +22,11 @@
 
 local Runtime = {}
 
+--- Compile a class's chunks without executing either one. Debugging keeps compilation on demand.
+---@param content Global.Blueprint.Content
+---@param path    string
+function Runtime.PrepareClass(content, path) end
+
 ---@param content Global.Blueprint.Content
 ---@param path    string
 ---@return Global.Blueprint.Program

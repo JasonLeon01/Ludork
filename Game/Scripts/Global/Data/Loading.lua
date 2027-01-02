@@ -1,5 +1,6 @@
 local Engine = require("Engine")
 local cjson = require("cjson")
+local Blueprint = require("Global.Blueprint")
 local FileBatch = require("Global.Utils.FileBatch")
 local Logging = require("Global.Utils.Logging")
 local Path = require("Global.Utils.Path")
@@ -9,6 +10,8 @@ local GeneralDataSchema = require("Global.Data.GeneralDataSchema")
 
 local ResourceFileConstants = Engine.ResourceFileConstants
 local animationFrameEncoding = Engine.AnimationData.new({}).frameEncoding
+local BLUEPRINT_PREPARATION_BYTES = 512 * 1024
+local MAX_BLUEPRINT_FILE_BYTES = 64 * 1024
 local Curve = Engine.Curve
 local Vector2Curve = Engine.Vector2Curve
 local Vector3Curve = Engine.Vector3Curve
@@ -154,6 +157,7 @@ end
 function DataLoading:beginInitialLoad(includeBlueprints)
     return {
         blueprintClassData = includeBlueprints and {} or nil,
+        blueprintBytesRemaining = BLUEPRINT_PREPARATION_BYTES,
         animationData = {},
         curveData = {},
         curveTypes = {},
@@ -167,6 +171,22 @@ function DataLoading:beginInitialLoad(includeBlueprints)
     }
 end
 
+function DataLoading:prepareBlueprintData(data)
+    assert(Class.isInstance(data, "table"), "Blueprint data must be a table")
+    ---@cast data table
+    data.graph = self:normaliseJsonNull(data.graph)
+    return data
+end
+
+---@param loading Global.Data.Loading
+---@param bytes   string
+---@param path    string
+local function prepareBlueprint(loading, bytes, path)
+    local data = loading:prepareBlueprintData(Engine.decodeData(bytes))
+    Blueprint.PrepareClass(data.compiledContent, path)
+    return data
+end
+
 function DataLoading:applyInitialLoadItem(stage, item, remainingMilliseconds)
     assert(not stage.aborted, "Initial data stage is unavailable")
     assert(not stage.committed, "Initial data stage is already committed")
@@ -174,7 +194,20 @@ function DataLoading:applyInitialLoadItem(stage, item, remainingMilliseconds)
     local category = item.category
     Logging.debug("Loading %s: %s", category, relativePath)
     if category == BlueprintFiles.SPEC.category then
-        return BlueprintFiles.Collect(assert(stage.blueprintClassData), item)
+        local files = assert(stage.blueprintClassData)
+        local path = BlueprintFiles.Collect(files, item)
+        local bytes = assert(item.content)
+        if PLATFORM ~= "web" and remainingMilliseconds
+            and #bytes <= MAX_BLUEPRINT_FILE_BYTES and #bytes <= stage.blueprintBytesRemaining then
+            stage.blueprintBytesRemaining = stage.blueprintBytesRemaining - #bytes
+            -- Keep the original bytes on failure so the class request reports
+            -- its normal error, without aborting the load of an unrelated map.
+            local ok, definition = pcall(prepareBlueprint, self, bytes, path)
+            if ok then
+                files[path] = definition
+            end
+        end
+        return path
     end
     local decoded
     if item.conversion ~= nil then

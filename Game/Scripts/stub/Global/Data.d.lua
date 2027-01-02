@@ -18,18 +18,19 @@
 ---@field outlineThickness? number
 
 ---@class Global.Data.InitialLoadStage
----@field blueprintClassData  table<string, string | table> | nil
----@field animationData       table<string, Engine.AnimationData>
----@field rebuildAnimation?   fun(name: string): Engine.AnimationData
----@field curveData           table<string, Global.Data.CurveValue>
----@field curveTypes          table<string, string>
----@field textConfigData      table<string, table>
----@field commonFunctionsData table
----@field tilesetData         table<string, Engine.Tileset>
----@field autoTileData        table<string, Engine.AutoTile>
----@field generalData         table<string, table<string, Global.Data.GeneralValue>>
----@field aborted             boolean
----@field committed           boolean
+---@field blueprintBytesRemaining integer
+---@field blueprintClassData      table<string, string | table> | nil
+---@field animationData           table<string, Engine.AnimationData>
+---@field rebuildAnimation?       fun(name: string): Engine.AnimationData
+---@field curveData               table<string, Global.Data.CurveValue>
+---@field curveTypes              table<string, string>
+---@field textConfigData          table<string, table>
+---@field commonFunctionsData     table
+---@field tilesetData             table<string, Engine.Tileset>
+---@field autoTileData            table<string, Engine.AutoTile>
+---@field generalData             table<string, table<string, Global.Data.GeneralValue>>
+---@field aborted                 boolean
+---@field committed               boolean
 
 ---@class Global.Data.GeneratedActor: Engine.Actor
 ---@field classVarChanges table<string, Global.Data.ClassVarValue> | nil
@@ -232,6 +233,11 @@ function Data.GetGeneralData(name) end
 ---@param classPath string
 ---@return Class.ClassType<any> | nil
 function Data.GetClass(classPath) end
+
+--- Read the texture path explicitly stored on an indexed Blueprint without loading its class.
+---@param classPath string
+---@return string | nil
+function Data.GetBlueprintTexturePath(classPath) end
 
 ---@brief Resolve a class and return its session definition table.
 ---

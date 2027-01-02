@@ -172,6 +172,21 @@ function Data.GetClass(classPath)
     return assert(classDict, "Data runtime is not initialised"):get(classPath)
 end
 
+function Data.GetBlueprintTexturePath(classPath)
+    if dataState.blueprintClassData[classPath] == nil then
+        return nil
+    end
+    local definition = dataBlueprints:resolveBlueprintData(classPath)
+    local attrs = definition and definition.attrs
+    if Class.isInstance(attrs, "table") then
+        local path = attrs.texturePath
+        if Class.isInstance(path, "string") and bool(path) then
+            return path
+        end
+    end
+    return nil
+end
+
 function Data.GetClassData(classPath)
     return assert(classDict, "Data runtime is not initialised"):getData(classPath)
 end

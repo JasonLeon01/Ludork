@@ -168,8 +168,12 @@ end
 
 function MapSession:_applyMapDestination(targetMap, targetPosition, blockTransition)
     if bool(targetMap) and self._mapFile ~= targetMap then
-        targetMap = self._scene:loadMap(targetMap, targetPosition or self._scene:getPlayer():getMapCell())
-        self._mapFile = targetMap
+        local transferring = self:isTransferInProgress()
+        self._scene:loadMap(targetMap, targetPosition or self._scene:getPlayer():getMapCell())
+        -- Map creation may redirect or cancel the incoming transfer.
+        if self._mapFile ~= targetMap or (transferring and not self:isTransferInProgress()) then
+            return
+        end
     end
     self._scene:getGameInstance():applyMapInfo(targetMap, targetPosition)
     if self._gameMap ~= nil and self._gameMap:isWorldMap() then
@@ -303,6 +307,10 @@ function MapSession:recordTerrainDestructions(layerName, positions)
                 ))
         end
     end
+end
+
+function MapSession.StartPreparedTransition()
+    Transition.setTransition(nil, MAP_TRANSITION_TIME)
 end
 
 function MapSession.RequestTransition()

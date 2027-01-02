@@ -52,7 +52,7 @@ function Scene:onFixedTick(fixedDelta)
 end
 
 function Scene:onInput()
-    if not (Input.isKeyPressed() or Input.isKeyReleased()) or self._maps:isTransferInProgress() or self:isInputBlocked() then
+    if not self._maps:canQueueTransfer() or self:isInputBlocked() or not (Input.isKeyPressed() or Input.isKeyReleased()) then
         return
     end
     local HotKey = require("Source.Configs.HotKey")
@@ -263,7 +263,9 @@ function Scene:loadMap(mapPath, initialPosition)
     Logging.info("Loading map: %s", mapPath)
     local startTime = perfCounter()
     local mapFile, mapData = self._maps:replaceMap(mapPath, initialPosition)
-    self._environment:applyMap(self:getGameMap(), mapData)
+    if self._maps:getMapFile() == mapFile then
+        self._environment:applyMap(self:getGameMap(), mapData)
+    end
     Logging.info("Loaded map %s in %.3fs", mapFile, perfCounter() - startTime)
     return mapFile
 end
@@ -275,8 +277,11 @@ end
 function Scene:_renderHandle(deltaTime)
     self:_renderMap(deltaTime)
     super(Scene, self)._renderHandle(deltaTime)
+    local renderedMap = self:getGameMap()
     self._maps:processPendingTransfers()
-    self._windows:afterRender()
+    if not self._maps:isTransferInProgress() and self:getGameMap() == renderedMap then
+        self._windows:afterRender()
+    end
 end
 
 function Scene:applyLoadedGame(inst)

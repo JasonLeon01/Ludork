@@ -140,7 +140,34 @@ local function applyComponentChanges(actor, overrides, storedChanges)
     end
 end
 
+---@param target table | userdata
+---@return boolean
+local function hasTransformOverride(target)
+    return Class.hasOwnField(target, "setTranslation") or Class.hasOwnField(target, "setRotation")
+        or Class.hasOwnField(target, "setScale") or Class.hasOwnField(target, "setOrigin")
+end
+
+-- Instance overrides and script members (including later mixins) take
+-- precedence over the native API. Script rotation receives degrees.
+---@param actor Engine.Actor
+---@return boolean
+local function requiresScriptTransform(actor)
+    if hasTransformOverride(actor) then
+        return true
+    end
+    for _, owner in ipairs(Class.getMro(actor)) do
+        if rawget(owner, "__ludorkClass") and (rawget(owner, "__getters") ~= nil or hasTransformOverride(owner)) then
+            return true
+        end
+    end
+    return false
+end
+
 function BlueprintActorOverrides.ApplyGeneration(actor)
+    if not requiresScriptTransform(actor) then
+        actor:_applyGenerationTransform()
+        return
+    end
     actor:setTranslation(actor.defaultTranslation)
     actor:setRotation(actor.defaultRotation)
     actor:setScale(actor.defaultScale)

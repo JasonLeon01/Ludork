@@ -5,6 +5,7 @@ local Runtime = { Null = cjson.null }
 local functions = setmetatable({}, { __mode = "k" })
 local commonFunctions = setmetatable({}, { __mode = "k" })
 local literalCopiers = setmetatable({}, { __mode = "k" })
+local preparedClasses = setmetatable({}, { __mode = "k" })
 
 ---@class Global.Blueprint.Debugger
 ---@field Program  fun(key: string, source: string, metadata: string): string
@@ -57,7 +58,7 @@ local function memberSegment(member)
     return (member:gsub("%%", "%%25"):gsub("/", "%%2F"):gsub("\\", "%%5C"))
 end
 
-local function decode(content, path)
+local function decode(content, path, prepareOnly)
     assert(Class.isInstance(content, "table"), "Invalid compiledContent in " .. path)
     local binary = Class.isInstance(content.lua, "string")
     ---@type "t" | "b"
@@ -92,7 +93,26 @@ local function decode(content, path)
         local key = path:sub(1, 5) == "Data/" and path:sub(6) or path:sub(6):gsub("%.", "/")
         luaSource = debugger.Program(key, luaSource, metaSource)
     end
-    local metadata = chunk(metaSource, "_meta.lua", {})()
+    if prepareOnly then
+        preparedClasses[content] = {
+            path = path,
+            mode = mode,
+            metaSource = metaSource,
+            luaSource = luaSource,
+            meta = chunk(metaSource, "_meta.lua", {}),
+            program = chunk(luaSource, ".lua", _G),
+        }
+        return
+    end
+    local prepared = preparedClasses[content]
+    if prepared ~= nil then
+        preparedClasses[content] = nil
+        if prepared.path ~= path or prepared.mode ~= mode
+            or prepared.metaSource ~= metaSource or prepared.luaSource ~= luaSource then
+            prepared = nil
+        end
+    end
+    local metadata = (prepared and prepared.meta or chunk(metaSource, "_meta.lua", {}))()
     assert(Class.isInstance(metadata, "table"), "Expected metadata table")
     local name, info = next(metadata)
     assert(
@@ -101,7 +121,7 @@ local function decode(content, path)
     )
     ---@cast info table
     assert(Class.isInstance(info.attrs, "table"), "Missing attribute list in metadata")
-    local program = chunk(luaSource, ".lua", _G)(Runtime, metadata, debugger)
+    local program = (prepared and prepared.program or chunk(luaSource, ".lua", _G))(Runtime, metadata, debugger)
     assert(Class.isInstance(program, "table"), "Expected Blueprint table")
     if not info.moduleReturn then
         for key, fn in pairs(program) do
@@ -120,6 +140,12 @@ local function loadProgram(content, path)
         error("Failed to load " .. path .. ". Run Export. " .. tostring(result), 0)
     end
     return result
+end
+
+function Runtime.PrepareClass(content, path)
+    if debugger == nil then
+        decode(content, path, true)
+    end
 end
 
 function Runtime.LoadClass(content, path)

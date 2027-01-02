@@ -74,11 +74,13 @@ function SceneMapBuilder:resolveMapPath(mapPath, currentMap) end
 ---
 --- - @param mapPath Map key or map file path.
 --- - @param currentMap Current map path used to inherit extension.
+--- - @param conversion Pending conversion of this file's parsed JSON, consumed once instead of reading again.
 --- - @return Resolved map path and loaded map data.
----@param mapPath    string
----@param currentMap string | nil
+---@param mapPath     string
+---@param currentMap  string | nil
+---@param conversion? FileBatchDataConversion
 ---@return string, Global.GameMap.MapData | Global.WorldGameMap.WorldMapData
-function SceneMapBuilder:loadMapData(mapPath, currentMap) end
+function SceneMapBuilder:loadMapData(mapPath, currentMap, conversion) end
 
 ---@param mapPath    string
 ---@param currentMap string | nil
@@ -101,17 +103,20 @@ function SceneMapBuilder.GetMapDataPath(mapPath) end
 --- - @param width Map width in tiles.
 --- - @param height Map height in tiles.
 --- - @return Generated tilemap.
----@param data       table<string, Global.GameMap.MapLayerData>
----@param layerOrder string[]
----@param width      integer
----@param height     integer
+---@param data           table<string, Global.GameMap.MapLayerData>
+---@param layerOrder     string[]
+---@param width          integer
+---@param height         integer
+---@param beforeResolve? fun(requests: table<string, GlobalCore.TextureLoadRequest>)
 ---@return Engine.Tilemap
-function SceneMapBuilder.GenerateTilemap(data, layerOrder, width, height) end
+function SceneMapBuilder.GenerateTilemap(data, layerOrder, width, height, beforeResolve) end
 
----@param data        Global.GameMap.MapData
----@param checkpoint? fun()
----@return table<string, Engine.Actor[]>
-function SceneMapBuilder.GenerateActors(data, checkpoint) end
+---@alias Source.SceneComponents.SceneMapBuilder.ActorBatch fun(deadline?: number): table<string, Engine.Actor[]> | nil
+
+--- Build detached Actors in placement order. Resume with a new perfCounter deadline after a nil result.
+---@param data Global.GameMap.MapData
+---@return Source.SceneComponents.SceneMapBuilder.ActorBatch
+function SceneMapBuilder.CreateActorBatch(data) end
 
 ---@class Source.SceneComponents.SceneMapBuilder.PreparedEntry
 ---@field file    string

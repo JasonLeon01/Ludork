@@ -11,12 +11,6 @@ local ResourceFileConstants = Engine.ResourceFileConstants
 local RuntimeProviders = Engine.RuntimeProviders
 local TextureManager = GlobalCore.TextureManager
 
-local function prepareBlueprintData(data, loading)
-    assert(Class.isInstance(data, "table"), "Blueprint data must be a table")
-    data.graph = loading:normaliseJsonNull(data.graph)
-    return data
-end
-
 ---@class Global.Data.Blueprints
 local DataBlueprints = {}
 
@@ -141,8 +135,8 @@ function DataBlueprints:resolveBlueprintData(classPath)
         self:_loadBlueprintClassPaths()
     end
     if Class.isInstance(self._state.blueprintClassData[classPath], "string") then
-        local loadedData = prepareBlueprintData(
-            Engine.decodeData(tostring(self._state.blueprintClassData[classPath])), self._loading
+        local loadedData = self._loading:prepareBlueprintData(
+            Engine.decodeData(tostring(self._state.blueprintClassData[classPath]))
         )
         ---@cast loadedData table<string, Global.Data.JsonValue>
         self._state.blueprintClassData[classPath] = loadedData
@@ -158,7 +152,7 @@ function DataBlueprints:resolveBlueprintData(classPath)
     if not Engine.dataExists(path) then
         return nil
     end
-    local loadedData = prepareBlueprintData(Engine.loadData(path), self._loading)
+    local loadedData = self._loading:prepareBlueprintData(Engine.loadData(path))
     ---@cast loadedData table<string, Global.Data.JsonValue>
     self._state.blueprintClassData[classPath] = loadedData
     return loadedData

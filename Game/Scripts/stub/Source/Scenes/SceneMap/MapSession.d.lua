@@ -112,4 +112,7 @@ function MapSession:canQueueTransfer() end
 
 function MapSession.RequestTransition() end
 
+--- Start a crossfade from the already captured departure frame before rendering the destination.
+function MapSession.StartPreparedTransition() end
+
 return MapSession
