@@ -44,6 +44,7 @@ std::shared_ptr<GameplayAbilitySpec> giveAbility(
     std::shared_ptr<GameplayAbilitySpec> spec =
         std::make_shared<GameplayAbilitySpec>(
             std::move(ability), std::move(sourceKey), state.nextAbilityOrder++);
+    state.bindGrant(spec);
     state.abilities.push_back(spec);
     ++state.revision;
     return spec;
@@ -54,7 +55,11 @@ void removeAbilitiesBySource(AbilitySystemImpl& state,
     const std::size_t oldSize = state.abilities.size();
     std::erase_if(state.abilities,
                   [&](const std::shared_ptr<GameplayAbilitySpec>& spec) {
-                      return runtimeEqual(spec->sourceKey, sourceKey);
+                      if (!runtimeEqual(spec->sourceKey, sourceKey)) {
+                          return false;
+                      }
+                      state.releaseBinding(spec);
+                      return true;
                   });
     if (state.abilities.size() != oldSize) {
         ++state.revision;

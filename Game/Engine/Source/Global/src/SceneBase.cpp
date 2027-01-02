@@ -15,6 +15,7 @@
 #include <LuaError.hpp>
 #include <Manager/AudioManager.hpp>
 #include <Manager/TextureManager.hpp>
+#include <Runtime/Graphics/GpuEmitterBackend.hpp>
 #include <Runtime/RuntimeReflection.hpp>
 #include <RuntimeSession.hpp>
 #include <SFML/Config.hpp>
@@ -153,6 +154,8 @@ void SceneBase::systemMain() {
     }
     std::exception_ptr failure;
     try {
+        const auto particleTextures =
+            ludork::runtime::graphics::GpuEmitterBackend::retainSceneTextures();
         systemEnter();
         if (!lifecycleImpl_->isDestroyed()) {
             TimeManager::update();

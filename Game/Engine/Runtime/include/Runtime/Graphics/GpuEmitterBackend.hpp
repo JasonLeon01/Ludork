@@ -23,6 +23,11 @@ class GpuDistortionPass;
 
 class LUDORK_RUNTIME_API GpuEmitterBackend {
 public:
+    struct SceneTextures;
+    // Acquire and release the lease on the scene's render thread. Particle
+    // tracks on that thread share its unsynchronised texture cache.
+    [[nodiscard]] static std::shared_ptr<SceneTextures> retainSceneTextures();
+
     GpuEmitterBackend();
     ~GpuEmitterBackend();
     GpuEmitterBackend(const GpuEmitterBackend&) = delete;

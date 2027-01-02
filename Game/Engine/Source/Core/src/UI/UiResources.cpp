@@ -77,8 +77,40 @@ const std::shared_ptr<sf::Font>& UiResources::getDefaultFont() const {
     return defaultFont;
 }
 
-void UiResources::setDefaultFont(std::shared_ptr<sf::Font> font) {
+void UiResources::clearDefaultFontLayouts() noexcept {
+    for (auto& layout : layouts_) {
+        layout.reset();
+    }
+    nextLayout_ = 0;
+    layoutFont_.reset();
+}
+
+void UiResources::setDefaultFont(std::shared_ptr<sf::Font> font) noexcept {
+    if (font != layoutFont_) {
+        clearDefaultFontLayouts();
+    }
     defaultFont = std::move(font);
+}
+
+void UiResources::retainDefaultFontLayout(unsigned int characterSize) {
+    if (layoutFont_ != defaultFont) {
+        clearDefaultFontLayouts();
+        layoutFont_ = defaultFont;
+    }
+    if (!layoutFont_) {
+        return;
+    }
+    for (const auto& layout : layouts_) {
+        if (layout && layout->getCharacterSize() == characterSize) {
+            return;
+        }
+    }
+    // SFML shares its shaper weakly per font and size. Keep a short probe
+    // alive across map changes without retaining the billboard's text.
+    sf::Text probe(*layoutFont_, "0", characterSize);
+    static_cast<void>(probe.getShapedGlyphs());
+    layouts_[nextLayout_] = std::move(probe);
+    nextLayout_ = (nextLayout_ + 1) % layouts_.size();
 }
 
 int UiResources::getDefaultFontSize() const {
@@ -99,7 +131,7 @@ void UiResources::setDefaultWindowskinName(std::optional<std::string> name) {
 }
 
 void UiResources::reset() noexcept {
-    defaultFont.reset();
+    setDefaultFont(nullptr);
     defaultFontSize = 32;
     defaultWindowskinName.reset();
 }

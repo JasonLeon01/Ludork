@@ -46,7 +46,7 @@ void configureUiResources() {
         throw std::invalid_argument(
             "System config fontSize must be a positive integer");
     }
-    defaultFont = std::shared_ptr<sf::Font>(owner, &owner->font);
+    setDefaultFont(std::shared_ptr<sf::Font>(owner, &owner->font));
     defaultFontSize = static_cast<int>(size);
     defaultWindowskinName =
         config.record("windowskinName").required<std::string>("value");

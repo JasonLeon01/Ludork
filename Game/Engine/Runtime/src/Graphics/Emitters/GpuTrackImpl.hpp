@@ -1,4 +1,5 @@
 #pragma once
+#include <Runtime/Graphics/GpuEmitterBackend.hpp>
 #include <Runtime/Graphics/GpuEmitterConfiguration.hpp>
 #include "GpuResourcesImpl.hpp"
 #include <SFML/Graphics/Color.hpp>
@@ -6,6 +7,7 @@
 #include <SFML/Graphics/RenderStates.hpp>
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -13,6 +15,12 @@
 
 namespace ludork::runtime::graphics {
 class GpuRibbonImpl;
+
+struct GpuEmitterBackend::SceneTextures {
+    std::deque<std::shared_ptr<sf::Texture>> recent;
+    std::uint64_t pixels = 0;
+    void retain(const std::shared_ptr<sf::Texture>& texture);
+};
 
 class GpuTrackImpl {
 public:

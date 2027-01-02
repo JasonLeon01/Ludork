@@ -219,6 +219,7 @@ std::optional<int> applyGameplayEffectSpec(
     std::shared_ptr<ActiveGameplayEffect> active =
         std::make_shared<ActiveGameplayEffect>(handle, spec,
                                                state.nextEffectOrder++);
+    state.bindEffect(active);
     state.activeEffects.emplace(handle, active);
     state.activeEffectOrder.push_back(handle);
     for (const std::string& tag : spec->effect->grantedTags) {
@@ -266,12 +267,14 @@ bool removeActiveGameplayEffect(AbilitySystemImpl& state, int handle,
 
     const GameplayNumbers current =
         preview(state, state.baseValues, {}, active->handle, 0);
+    state.releaseBinding(active);
     state.activeEffects.erase(handle);
     std::erase(state.activeEffectOrder, handle);
     for (const std::string& tag : active->spec->effect->grantedTags) {
         changeTagCount(state, tag, -1);
     }
     removeAbilitiesBySource(state, runtimeObject(active));
+    active->grantedAbilitySpecs.clear();
     flushAppliedCurrentValues(
         state,
         applyCurrentValues(state, current,

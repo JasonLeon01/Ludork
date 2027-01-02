@@ -35,6 +35,9 @@ public:
     BIND_METHOD(Pure = true)
     RuntimeValue getOwner() const;
 
+    BIND_METHOD(name = "_bindOwnerLifetime", metadata = false)
+    void bindOwnerLifetime();
+
     BIND_METHOD(Pure = true)
     std::shared_ptr<AttributeSet> getAttributeSet() const;
 

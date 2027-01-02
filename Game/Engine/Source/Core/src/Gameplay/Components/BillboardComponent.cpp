@@ -181,6 +181,14 @@ RuntimeValue::Array BillboardComponent::onAttach(
         release();
     }
     owner_ = ludork::runtime::detail::canonicalRuntimeOwner(actor);
+    // The first visible label can be on another floor. Prepare its font
+    // size without building any off-screen visuals or loading their images.
+    for (const BillboardItem& item : items_) {
+        if (item.kind == "text" && !item.text.empty()) {
+            uiResources().retainDefaultFontLayout(std::max(1u, item.fontSize));
+            break;
+        }
+    }
     return {};
 }
 
@@ -249,6 +257,8 @@ void BillboardComponent::Impl::refresh(
             visual.text->setLineAlignment(sf::Text::LineAlignment::Center);
             visual.color = item.color;
             visual.bounds = visual.text->getLocalBounds();
+            uiResources().retainDefaultFontLayout(
+                visual.text->getCharacterSize());
         } else if (item.kind == "image") {
             if (item.image.empty()) {
                 continue;

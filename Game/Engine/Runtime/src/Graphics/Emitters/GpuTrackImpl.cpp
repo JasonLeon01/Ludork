@@ -4,6 +4,7 @@
 #include "GpuRibbonImpl.hpp"
 #include <Hash.hpp>
 #include <SFML/Graphics/Image.hpp>
+#include <SFML/Graphics/RHI/Device.hpp>
 #include <SFML/Graphics/RenderTarget.hpp>
 #include <SFML/Graphics/Glsl.hpp>
 #include <Runtime/AssetStore.hpp>
@@ -31,9 +32,22 @@ double burstEventsBefore(const EmitterBurst& burst, double end) {
                : (end > burst.time ? 1.0 : 0.0);
 }
 
+thread_local std::weak_ptr<GpuEmitterBackend::SceneTextures> sceneTextures;
+
 std::shared_ptr<sf::Texture> particleTexture(const std::string& path) {
-    static ludork::runtime::ConcurrentResourceCache<sf::Texture> cache;
-    return cache.getOrLoad(path, [&path]() {
+    static thread_local ludork::runtime::ConcurrentResourceCache<sf::Texture>
+        cache;
+    static thread_local std::weak_ptr<sf::rhi::Device> textureDevice;
+    const auto device = sf::rhi::getDevice();
+    if (device != textureDevice.lock()) {
+        cache.clear();
+        if (const auto scene = sceneTextures.lock()) {
+            scene->recent.clear();
+            scene->pixels = 0;
+        }
+        textureDevice = device;
+    }
+    auto result = cache.getOrLoad(path, [&path]() {
         if (path.empty()) {
             return std::make_shared<sf::Texture>(
                 sf::Image({1, 1}, sf::Color::Transparent));
@@ -45,7 +59,12 @@ std::shared_ptr<sf::Texture> particleTexture(const std::string& path) {
         }
         return texture;
     });
+    if (const auto scene = sceneTextures.lock()) {
+        scene->retain(result);
+    }
+    return result;
 }
+
 sf::Transform withoutScale(const sf::Transform& source) {
     const float* m = source.getMatrix();
     const float x = std::hypot(m[0], m[1]);
@@ -55,6 +74,43 @@ sf::Transform withoutScale(const sf::Transform& source) {
                          0, 1);
 }
 }  // namespace
+
+std::shared_ptr<GpuEmitterBackend::SceneTextures>
+GpuEmitterBackend::retainSceneTextures() {
+    auto current = sceneTextures.lock();
+    if (!current) {
+        current = std::make_shared<SceneTextures>();
+        sceneTextures = current;
+    }
+    return current;
+}
+
+void GpuEmitterBackend::SceneTextures::retain(
+    const std::shared_ptr<sf::Texture>& texture) {
+    // The weak texture cache still owns lookup. Keep a bounded working set
+    // between map teardown and the next use by a track in this scene.
+    constexpr std::uint64_t maxPixels = 32 * 1024 * 1024 / 4;
+    constexpr std::size_t maxCount = 16;
+    const auto pixelCount = [](const sf::Texture& image) {
+        const auto size = image.getSize();
+        return static_cast<std::uint64_t>(size.x) * size.y;
+    };
+    const auto size = pixelCount(*texture);
+    if (size > maxPixels) {
+        return;
+    }
+    const auto found = std::find(recent.begin(), recent.end(), texture);
+    if (found != recent.end()) {
+        std::rotate(found, found + 1, recent.end());
+        return;
+    }
+    while (recent.size() >= maxCount || pixels + size > maxPixels) {
+        pixels -= pixelCount(*recent.front());
+        recent.pop_front();
+    }
+    recent.push_back(texture);
+    pixels += size;
+}
 
 GpuTrackImpl::GpuTrackImpl(const GpuEmitterConfiguration::Track& data,
                            std::shared_ptr<GpuResourcesImpl> gpu)

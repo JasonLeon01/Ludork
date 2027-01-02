@@ -1,5 +1,6 @@
 #pragma once
 #include <Runtime/RuntimeObject.hpp>
+#include <Runtime/RuntimeHandle.hpp>
 
 #include <CoreMinimal.hpp>
 #include <GlobalRuntimeApi.hpp>
@@ -21,12 +22,22 @@ public:
     BIND_PROPERTY()
     std::shared_ptr<GameplayEffect> effect;
 
-    BIND_PROPERTY()
+    BIND_METHOD(property = "eventData", setter = "setEventData")
+    std::shared_ptr<GameplayEventData> getEventData() const;
+    void setEventData(std::shared_ptr<GameplayEventData> value);
     std::shared_ptr<GameplayEventData> eventData;
 
     BIND_PROPERTY()
     int stacks = 1;
 
-    BIND_PROPERTY(type = any)
+    BIND_METHOD(property = "sourceKey", setter = "setSourceKey")
+    RuntimeValue getSourceKey() const;
+    void setSourceKey(RuntimeValue value);
     RuntimeValue sourceKey;
+
+    void bindOwnerLifetime();
+
+private:
+    RuntimeHandle eventLifetime_;
+    bool ownerBound_ = false;
 };

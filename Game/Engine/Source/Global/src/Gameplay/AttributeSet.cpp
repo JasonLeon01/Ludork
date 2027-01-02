@@ -47,11 +47,11 @@ void AttributeSet::initializeStored(const RuntimeValue::Map& values) {
 void AttributeSet::initializeValues(const RuntimeValue::Map& values,
                                     bool stored) {
     const RuntimeValue self = selfValue();
-    const RuntimeValue type = runtimeReflection().typeOf(self);
-    const RuntimeValue rawNames = runtimeReflection().get(
-        ludork::runtime::reference::intern(type), "ATTRIBUTE_NAMES");
-    const RuntimeValue rawSchema = runtimeReflection().get(
-        ludork::runtime::reference::intern(type), "SCHEMA");
+    const RuntimeHandle type =
+        ludork::runtime::reference::intern(runtimeReflection().typeOf(self));
+    const RuntimeValue rawNames =
+        runtimeReflection().get(type, "ATTRIBUTE_NAMES");
+    const RuntimeValue rawSchema = runtimeReflection().get(type, "SCHEMA");
     std::optional<RuntimeArrayView> names = RuntimeValueView(rawNames).array();
     std::optional<RuntimeMapView> schema = RuntimeValueView(rawSchema).map();
     if (!names || !schema) {
@@ -62,6 +62,7 @@ void AttributeSet::initializeValues(const RuntimeValue::Map& values,
     attributeNames_.clear();
     attributeNames_.reserve(names->size());
     schema_.clear();
+    schema_.reserve(schema->size());
     for (const auto& [name, rawEntry] : *schema) {
         const std::optional<RuntimeMapView> entry = rawEntry.map();
         if (!entry) {
@@ -81,6 +82,7 @@ void AttributeSet::initializeValues(const RuntimeValue::Map& values,
         }
         schema_.emplace(name, std::move(parsed));
     }
+    const RuntimeHandle instance = ludork::runtime::reference::intern(self);
     for (RuntimeValueView rawName : *names) {
         const std::string* name = rawName.getIf<std::string>();
         if (name == nullptr || name->empty()) {
@@ -102,21 +104,18 @@ void AttributeSet::initializeValues(const RuntimeValue::Map& values,
                                       rawValue, valueType)
                                 : typedDataService().resolveTypedDataValue(
                                       rawValue, valueType, {}, {}, false));
-        runtimeReflection().setTyped(ludork::runtime::reference::intern(self),
-                                     *name, value);
+        runtimeReflection().setTyped(instance, *name, value);
         attributeNames_.push_back(*name);
     }
 
     const auto idIt = values.find("ID");
     RuntimeValue id = idIt == values.end() || idIt->second.isNil()
-                          ? runtimeReflection().get(
-                                ludork::runtime::reference::intern(type), "ID")
+                          ? runtimeReflection().get(type, "ID")
                           : idIt->second;
     if (id.isNil()) {
         id = RuntimeValue("");
     }
-    runtimeReflection().set(ludork::runtime::reference::intern(self), "ID",
-                            cloneRuntimeValue(id));
+    runtimeReflection().set(instance, "ID", cloneRuntimeValue(id));
 }
 
 std::vector<std::string> AttributeSet::getAttributeNames() const {
@@ -133,14 +132,12 @@ std::optional<AttributeSet::AttributeSchema> AttributeSet::getAttributeSchema(
 
 GameplayNumber AttributeSet::getNumericAttributeValue(
     const std::string& name) const {
-    return runtimeReflection().getNumber(
-        ludork::runtime::reference::intern(selfValue()), name);
+    return runtimeReflection().getNumber(selfValue(), name);
 }
 
 void AttributeSet::setNumericAttributeValue(const std::string& name,
                                             const GameplayNumber& value) {
-    runtimeReflection().setNumber(
-        ludork::runtime::reference::intern(selfValue()), name, value);
+    runtimeReflection().setNumber(selfValue(), name, value);
 }
 
 std::optional<AttributeSet::NumericType> AttributeSet::getNumericAttributeType(

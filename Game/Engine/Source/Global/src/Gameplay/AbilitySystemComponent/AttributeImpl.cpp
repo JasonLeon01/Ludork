@@ -356,6 +356,7 @@ void addAttributeChangeListener(AbilitySystemImpl& state,
         throw std::invalid_argument(
             "Attribute change listener must be a function");
     }
+    state.bindParams(params);
     state.listeners[name].push_back(
         {RuntimeHandle(std::move(callback)), std::move(params)});
 }

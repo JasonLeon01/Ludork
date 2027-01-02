@@ -1,11 +1,16 @@
 #include <Gameplay/AbilitySystemComponent.hpp>
 #include "AbilitySystemComponentImpl.hpp"
+#include "GameplayValueUtils.hpp"
 #include "AbilitySystemComponent/AbilityImpl.hpp"
 #include "AbilitySystemComponent/AttributeImpl.hpp"
 #include "AbilitySystemComponent/EffectImpl.hpp"
 #include <Gameplay/GameplayAbility.hpp>
 #include <Gameplay/GameplayAbilityResult.hpp>
 #include <Gameplay/GameplayEventData.hpp>
+#include <Gameplay/ActiveGameplayEffect.hpp>
+#include <Gameplay/GameplayEffectSpec.hpp>
+#include <Runtime/RuntimeObject.hpp>
+#include <Runtime/RuntimeReference.hpp>
 
 #include <stdexcept>
 #include <utility>
@@ -44,10 +49,88 @@ AbilitySystemComponent::AbilitySystemComponent(
     : impl_(std::make_unique<Impl>(this, std::move(owner),
                                    std::move(attributeSet))) {}
 
-AbilitySystemComponent::~AbilitySystemComponent() = default;
+AbilitySystemComponent::~AbilitySystemComponent() {
+    // Each grant uses the active effect itself as its source. Retire the
+    // grants silently when their owning system goes away.
+    for (const auto& entry : impl_->state.activeEffects) {
+        entry.second->grantedAbilitySpecs.clear();
+    }
+}
 
 RuntimeValue AbilitySystemComponent::getOwner() const {
     return impl_->state.owner;
+}
+
+namespace reference = ludork::runtime::reference;
+using ludork::global::gameplay_detail::linkLifetime;
+
+namespace ludork::global::ability_system_impl {
+
+void AbilitySystemImpl::bindParams(RuntimeValue::Array& params) const {
+    if (boundComponent.expired()) {
+        return;
+    }
+    for (auto& argument : params) {
+        if (argument.getIf<RuntimeHandle>() &&
+            reference::rawEqual(argument, owner)) {
+            argument = owner;
+        }
+    }
+}
+
+void AbilitySystemImpl::bindGrant(
+    const std::shared_ptr<GameplayAbilitySpec>& grant) const {
+    if (const auto component = boundComponent.lock()) {
+        linkLifetime(RuntimeValue(component), RuntimeValue(grant),
+                     RuntimeValue(true));
+        grant->bindOwnerLifetime();
+    }
+}
+
+void AbilitySystemImpl::bindEffect(
+    const std::shared_ptr<ActiveGameplayEffect>& active) const {
+    if (const auto component = boundComponent.lock()) {
+        linkLifetime(RuntimeValue(component), RuntimeValue(active),
+                     RuntimeValue(true));
+        active->bindOwnerLifetime();
+    }
+}
+
+void AbilitySystemImpl::releaseBinding(
+    const std::shared_ptr<RuntimeObject>& value) const {
+    if (const auto component = boundComponent.lock()) {
+        linkLifetime(RuntimeValue(component), RuntimeValue(value), {});
+    }
+}
+}  // namespace ludork::global::ability_system_impl
+
+void AbilitySystemComponent::bindOwnerLifetime() {
+    auto& state = impl_->state;
+    if (state.owner.getIf<RuntimeHandle>() != nullptr) {
+        const auto owner = reference::object(state.owner);
+        if (!owner) {
+            throw std::invalid_argument(
+                "Ability System requires a native owner");
+        }
+        RuntimeValue nativeOwner(
+            ludork::runtime::detail::canonicalRuntimeOwner(owner));
+        const auto self = impl_->self();
+        ludork::global::gameplay_detail::registerAbilityOwner(state.owner);
+        linkLifetime(RuntimeValue(self), RuntimeValue("owner"), state.owner);
+        state.boundComponent = self;
+        state.owner = std::move(nativeOwner);
+    }
+    for (auto& entry : state.listeners) {
+        for (auto& listener : entry.second) {
+            state.bindParams(listener.params);
+        }
+    }
+    for (const auto& grant : state.abilities) {
+        state.bindGrant(grant);
+    }
+    for (const auto& entry : state.activeEffects) {
+        state.bindEffect(entry.second);
+    }
 }
 
 std::shared_ptr<AttributeSet> AbilitySystemComponent::getAttributeSet() const {

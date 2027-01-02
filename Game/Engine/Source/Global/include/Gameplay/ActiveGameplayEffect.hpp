@@ -1,5 +1,6 @@
 #pragma once
 #include <Runtime/RuntimeObject.hpp>
+#include <Runtime/RuntimeHandle.hpp>
 
 #include <CoreMinimal.hpp>
 #include <GlobalRuntimeApi.hpp>
@@ -20,7 +21,9 @@ public:
     BIND_PROPERTY()
     int handle = 0;
 
-    BIND_PROPERTY()
+    BIND_METHOD(property = "spec", setter = "setSpec")
+    std::shared_ptr<GameplayEffectSpec> getSpec() const;
+    void setSpec(std::shared_ptr<GameplayEffectSpec> value);
     std::shared_ptr<GameplayEffectSpec> spec;
 
     BIND_PROPERTY()
@@ -31,4 +34,10 @@ public:
 
     BIND_PROPERTY()
     std::vector<std::shared_ptr<GameplayAbilitySpec>> grantedAbilitySpecs;
+
+    void bindOwnerLifetime();
+
+private:
+    RuntimeHandle specLifetime_;
+    bool ownerBound_ = false;
 };

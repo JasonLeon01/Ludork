@@ -19,9 +19,16 @@ public:
     BIND_PROPERTY()
     std::shared_ptr<GameplayAbility> ability;
 
-    BIND_PROPERTY(type = any)
+    BIND_METHOD(property = "sourceKey", setter = "setSourceKey")
+    RuntimeValue getSourceKey() const;
+    void setSourceKey(RuntimeValue value);
     RuntimeValue sourceKey;
 
     BIND_PROPERTY()
     int grantOrder = 0;
+
+    void bindOwnerLifetime();
+
+private:
+    bool ownerBound_ = false;
 };

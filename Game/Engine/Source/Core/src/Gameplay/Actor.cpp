@@ -217,6 +217,9 @@ void Actor::setMapTag(const std::string& value) {
 }
 
 void Actor::ensureMapTag() {
+    if (!mapTag_.empty() || tag.empty()) {
+        return;
+    }
     bool generatedClass = false;
     const std::shared_ptr<RuntimeObject> self = weak_from_this().lock();
     if (self != nullptr) {
@@ -227,7 +230,7 @@ void Actor::ensureMapTag() {
         const bool* flag = value.getIf<bool>();
         generatedClass = flag != nullptr && *flag;
     }
-    if (mapTag_.empty() && !generatedClass) {
+    if (!generatedClass) {
         mapTag_ = tag;
     }
 }
@@ -604,6 +607,13 @@ void Actor::setOrigin(const sf::Vector2f& origin) {
 
 sf::Vector2f Actor::getTranslation() const {
     return translation_;
+}
+
+void Actor::applyGenerationTransform() {
+    setTranslation(defaultTranslation);
+    setRotationDegrees(defaultRotation);
+    setScale(defaultScale);
+    setOrigin(defaultOrigin);
 }
 
 void Actor::setTranslation(const sf::Vector2f& translation) {

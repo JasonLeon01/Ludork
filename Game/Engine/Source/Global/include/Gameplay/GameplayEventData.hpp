@@ -16,10 +16,14 @@ public:
                                std::string tag = "",
                                RuntimeIdentityPtr eventPayload = {});
 
-    BIND_PROPERTY(type = any)
+    BIND_METHOD(property = "instigator", setter = "setInstigator")
+    RuntimeValue getInstigator() const;
+    void setInstigator(RuntimeValue value);
     RuntimeValue instigator;
 
-    BIND_PROPERTY(type = any)
+    BIND_METHOD(property = "target", setter = "setTarget")
+    RuntimeValue getTarget() const;
+    void setTarget(RuntimeValue value);
     RuntimeValue target;
 
     BIND_PROPERTY()
@@ -27,4 +31,9 @@ public:
 
     BIND_PROPERTY(type = any)
     RuntimeIdentityPtr payload;
+
+    void bindOwnerLifetime();
+
+private:
+    bool ownerBound_ = false;
 };

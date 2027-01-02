@@ -200,6 +200,9 @@ public:
     BIND_METHOD(outpins(default = nil))
     virtual void setTranslation(const sf::Vector2f& translation);
 
+    BIND_METHOD(name = "_applyGenerationTransform", metadata = false)
+    void applyGenerationTransform();
+
     BIND_METHOD(outpins(default = nil))
     virtual void setAlignment(const sf::Vector2f& alignment);
 

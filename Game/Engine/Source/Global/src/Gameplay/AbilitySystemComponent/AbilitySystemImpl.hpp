@@ -35,6 +35,13 @@ struct AbilitySystemImpl {
     };
 
     RuntimeValue owner;
+    std::weak_ptr<RuntimeObject> boundComponent;
+
+    void bindParams(RuntimeValue::Array& params) const;
+    void bindGrant(const std::shared_ptr<GameplayAbilitySpec>& grant) const;
+    void bindEffect(const std::shared_ptr<ActiveGameplayEffect>& active) const;
+    void releaseBinding(const std::shared_ptr<RuntimeObject>& value) const;
+
     std::shared_ptr<AttributeSet> attributeSet;
     std::vector<std::string> numericAttributes;
     GameplayNumbers baseValues;
