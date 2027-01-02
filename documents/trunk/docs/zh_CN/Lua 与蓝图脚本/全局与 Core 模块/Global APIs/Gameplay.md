@@ -167,7 +167,7 @@
 ## 运行时记录
 
 - `GameplayAbilitySpec` 保存 `ability`、`sourceKey` 与 `grantOrder`。
-- `ActiveGameplayEffect` 保存 `handle`、`spec`、`stacks`、`applicationOrder` 以及已授予能力的 spec。
+- `ActiveGameplayEffect` 保存 `handle`、`spec`、`stacks`、`applicationOrder` 与 `grantedAbilitySpecs`；移除最后一层效果或销毁所属能力系统组件时，会清空 `grantedAbilitySpecs`。
 
 ## 支持范围
 

@@ -111,6 +111,10 @@ Les valeurs remplacées des acteurs de carte sont validées selon le même sché
 
 Les instances de `ClassDict` d’une même machine virtuelle Lua partagent les classes résolues et les tables de définition, et la VM met également en cache les fonctions générées. Après modification des définitions de Blueprints ou des graphes, exportez le projet et redémarrez le jeu ; le [rechargement à chaud de Lua](<../Runtime Lua et modules.md#rechargement-à-chaud-de-lua>) n’actualise que les fonctions manuscrites compatibles.
 
+Sur les plateformes natives, le Gameplay par défaut peut pré-décoder des définitions de Blueprints à partir des fichiers déjà lus pendant le chargement initial (jusqu’à 64 Kio par fichier et 512 Kio au total), les autres définitions restant décodées à la demande. En cas d’échec, le chargeur conserve les octets d’origine afin de signaler l’erreur lorsque la classe est demandée.
+
+`Global.Blueprint.PrepareClass(content, path)` reçoit la table `compiledContent` exportée et le chemin complet de la classe, puis prépare les blocs Lua et de métadonnées sans les exécuter ni charger la classe parente. Elle ne renvoie aucune valeur, lève une erreur sur une entrée mal formée et est ignorée lorsque le débogueur de Blueprints est connecté. Un appel ultérieur à `Global.Blueprint.LoadClass(content, path)` ne réutilise ces blocs que si la table, le chemin, l’encodage et les sources correspondent.
+
 `ClassDict:getData(path)` — également exposé sous le nom `Global.Data.GetClassData(path)` dans le Gameplay par défaut — emprunte le même chemin de résolution que `get` et renvoie la table de définition JSON du résolveur. Les chemins inconnus lèvent une erreur, et les classes de modules Lua sans définition JSON renvoient `nil`. Des lectures répétées au sein d’une même VM renvoient la même table : utilisez `copy` ou `deepcopy` lorsque vous avez besoin d’une copie indépendante.
 
 Modifier la table renvoyée affecte les lectures suivantes de la définition, mais les nouvelles instances et les requêtes d’événements continuent d’utiliser la classe chargée, ses valeurs par défaut d’instance et ses méthodes générées.

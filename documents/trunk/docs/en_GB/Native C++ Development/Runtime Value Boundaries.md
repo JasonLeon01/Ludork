@@ -16,6 +16,8 @@ Choose native C++ API types according to the values an interface accepts, the ow
 
 Use `RuntimeValue` for open script boundaries such as event payloads, Blueprint pins and shared gameplay contexts. Convert to a concrete type before entering an algorithm with a fixed contract, keeping absence distinct from zero and from empty containers.
 
+Reading an instance property that returns a `RuntimeValue`, an opaque identity or a `std::shared_ptr<T>` (including when wrapped in `std::optional<T>`) does not keep the property owner alive, whereas borrowed pointers still depend on their owner. For example, reading `event.instigator` returns the Actor to Lua without making that Actor retain the event; keep a separate reference to the event if you need its other fields later.
+
 ## Compiled native contracts
 
 - **Compiled type schemas:** `<Runtime/TypeSchema.hpp>` defines recursive native type descriptions. `TypedDataService::compileType` parses a script description, and the typed overloads of `resolveTypedDataValue` and `resolveRuntimeTypedValue` reuse that compiled schema. Public entry points accepting mutable type tables parse the supplied description on each call.

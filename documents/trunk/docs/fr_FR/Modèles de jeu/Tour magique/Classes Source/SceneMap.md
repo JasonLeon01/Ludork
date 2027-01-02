@@ -15,13 +15,16 @@ La scène de Tour magique utilise les services suivants. Sa session de carte ét
 | Module | État et responsabilité |
 |---|---|
 | `Source.Mota.MapSession` | Carte chargée, chemin de carte, région, constructeur de carte et transferts en attente ; remplacement de carte, résolution de destination, aperçus d’étage et commandes de persistance. |
+| `Source.Mota.FloorPreparation` | Sur les plateformes natives, prépare les données, le terrain et les demandes de textures d’au plus deux étages ordinaires voisins à la racine des cartes, en ne construisant les acteurs qu’après l’acceptation d’un transfert par escalier. |
 | `Dialogue` | Fenêtre de message, opération active, voix, restauration du déplacement et instantanés de langue des dialogues. |
 | `Windows` | Autres fenêtres facultatives, groupes de focus, opérations de fenêtre, restauration du déplacement et requêtes différées de menu et de sauvegarde. |
 | `Environment` | Paramètres audio et panorama de la carte, restauration au retour dans la scène et transitions de lumière ambiante du monde. |
 
 La scène passe les objets actuels aux composants ou les expose par des getters et des commandes. Les composants gardent leur état privé séparé ; les scripts de gameplay utilisent les points d’entrée de la scène.
 
-Le chargement d’une carte ordinaire lie la scène et l’identité de la carte actuelle, restaure le terrain et les enregistrements d’acteurs, puis lie le joueur et exécute le `onCreate` des acteurs survivants. Le remplacement de carte et la destruction de la scène libèrent les abonnements ConditionalActor de la carte quittée sans distribuer de destruction d’acteur ni modifier les enregistrements persistants.
+Le chargement d’une carte ordinaire lie la scène et l’identité de la carte actuelle, restaure le terrain et les enregistrements d’acteurs, puis lie le joueur et exécute le `onCreate` des acteurs survivants. Le remplacement de carte et la destruction de la scène libèrent les abonnements ConditionalActor de la carte quittée sans distribuer de destruction d’acteur ni modifier les enregistrements persistants, et la session libère les données d’étages inutilisées tout en annulant les demandes en cours lors d’un changement de carte ou à la sortie de la scène.
+
+Pendant un transfert par escalier sur plateforme native, la session de carte suspend le ramasse-miettes automatique de Lua pour chaque tranche de construction d’étage et le rétablit avant de rendre la main (y compris en cas d’erreur), puis fait progresser la collecte par petites étapes après la présentation des images du fondu enchaîné ; si le ramasse-miettes était déjà arrêté, il le reste.
 
 ### Fonctions et événements
 

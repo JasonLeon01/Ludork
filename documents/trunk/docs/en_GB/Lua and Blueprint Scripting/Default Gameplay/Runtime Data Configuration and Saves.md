@@ -36,6 +36,7 @@ Pass finalised class objects satisfying `Class.isSubclass` against `Engine.Actor
 Keep static definitions in Blueprint, Config and General Data files, and mutable session state on `GameInstance`, Actors and components — avoid writing transient state back to source JSON.
 
 - `Global.Data.GetClassData(path)` returns the shared session definition; see [Class definitions and session lifetime](<../Blueprint Scripting/Execution Flow Events and Variables.md#class-definitions-and-session-lifetime>).
+- `Global.Data.GetBlueprintTexturePath(classPath)` returns the non-empty `texturePath` stored directly on an indexed Blueprint, or `nil` if the path or field is absent; it does not load the class or apply inherited values or instance overrides.
 - Construct General Data Attribute Sets with `Source.Configs.GeneralDataTypes.Create`, using type keys from `Enums.GeneralDataKey` and member keys from `Enums.GeneralData.<TypeName>` (e.g. `Enums.GeneralData.Item`). The editor resolves these from live data and regenerates their Lua modules alongside `Enums.Animation` and `Enums.Particle` during **Export**. See [General Data and Text Config](<../../Editor User Guide/General Data and Text Config.md>).
 
 ### Static Actor display data

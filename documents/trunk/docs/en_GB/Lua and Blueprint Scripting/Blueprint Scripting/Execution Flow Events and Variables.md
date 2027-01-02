@@ -111,6 +111,10 @@ Map Actor overrides validate against the same resolved class schema. See [Bluepr
 
 `ClassDict` instances within one Lua VM share resolved classes and definition tables, and the VM caches generated functions. After changing Blueprint definitions or graphs, export the project and restart the game; [Lua hot reload](<../Lua Runtime and Modules.md#lua-hot-reload>) updates compatible handwritten functions only.
 
+On native platforms, Default Gameplay can pre-decode Blueprint definitions from files already read during initial loading (up to 64 KiB per file and 512 KiB in total), leaving remaining definitions to decode on demand. If preparation fails, the loader retains the original bytes so the error is reported when that class is requested.
+
+`Global.Blueprint.PrepareClass(content, path)` takes the exported `compiledContent` table and full class path, preparing the Lua and metadata chunks without executing them or loading the parent class. It returns no value, raises an error on malformed input and is skipped while the Blueprint debugger is attached. A subsequent `Global.Blueprint.LoadClass(content, path)` reuses those prepared chunks only when the table, path, encoding and sources match.
+
 `ClassDict:getData(path)` — also exposed as `Global.Data.GetClassData(path)` in Default Gameplay — uses the same resolution path as `get` and returns the resolver's JSON definition table. Unknown paths raise an error, and Lua module classes without a JSON definition return `nil`. Repeated reads within one VM return the same table, so use `copy` or `deepcopy` when you need an independent copy.
 
 Changing the returned table affects subsequent reads of the definition, but new instances and event queries continue using the loaded class, its instance defaults and its generated methods.

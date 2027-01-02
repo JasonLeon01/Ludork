@@ -139,6 +139,7 @@ Pour une propriété dont le getter renvoie un `std::shared_ptr<T>` stable, déf
 ## Passer en revue les constructeurs et les exclusions
 
 - **Constructeurs et propriétés statiques :** Marquez les constructeurs avec `BIND_INIT` (appelés sous la forme `.new(...)` en Lua), les valeurs de niveau classe avec `BIND_CLASS_PROPERTY` (stockage statique C++) et les valeurs de niveau module avec `BIND_MODULE_PROPERTY`. Laissez les déclarations non marquées pour les exclure des liaisons.
+- **Écriture d’une propriété de module :** Pour acheminer les affectations Lua vers une fonction, ajoutez `setter = <fonction>` à `BIND_MODULE_PROPERTY` (par exemple, `BIND_MODULE_PROPERTY(name = "DefaultFont", setter = setDefaultFont)`). Déclarez cette fonction dans le même espace de noms que la variable ; elle reçoit la valeur convertie et doit mettre à jour la variable lue par Lua. Sans `setter`, Lua écrit directement dans la variable. Les propriétés en lecture seule ou mises en cache ne peuvent pas déclarer de `setter`.
 - **Copie de valeur :** Un enregistrement complet marqué `copyable = true` obtient `copy()` et `deepcopy()` lorsque chaque membre possède une sémantique de valeur indépendante vérifiée. Les scalaires, chaînes, conteneurs et valeurs indépendantes imbriquées y sont éligibles ; les pointeurs, références Lua et ressources partagées ne deviennent pas copiables en profondeur du seul fait de `copyable`. Les copies natives complètes n’incluent l’état privé que lorsqu’une politique explicite de type complet établit que cela est sûr.
 
 ## Lier des énumérations à portée

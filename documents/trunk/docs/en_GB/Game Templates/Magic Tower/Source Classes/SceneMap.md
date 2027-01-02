@@ -15,13 +15,16 @@ The Magic Tower scene owns these services. The map session extends the shared ma
 | Module | State and responsibility |
 |---|---|
 | `Source.Mota.MapSession` | Loaded map, map path, region, builder and pending transfers; map replacement, destination resolution, floor previews and persistence commands. |
+| `Source.Mota.FloorPreparation` | On native platforms, prepares map data, terrain and texture requests for at most two adjacent ordinary floors in the map root, constructing Actors only after a stair transfer is accepted. |
 | `Dialogue` | Message window, active operation, voice, movement restoration and dialogue locale snapshots. |
 | `Windows` | Other optional windows, focus groups, window operations, movement restoration and deferred menu/save requests. |
 | `Environment` | Map audio and panorama settings, return-to-scene restoration and world ambient-light transitions. |
 
 The Scene passes current objects to components or exposes them through getters and commands. Components keep their private state separate; gameplay scripts use the Scene entry points.
 
-Ordinary map loading binds the Scene and current map identity, restores terrain and Actor records, then binds the Player and runs surviving Actors' `onCreate`. Map replacement and Scene destruction release the departing map's ConditionalActor subscriptions without dispatching Actor destruction or altering persistent records.
+Ordinary map loading binds the Scene and current map identity, restores terrain and Actor records, then binds the Player and runs surviving Actors' `onCreate`. Map replacement and Scene destruction release the departing map's ConditionalActor subscriptions without dispatching Actor destruction or altering persistent records, and the map session discards unused floor data and cancels outstanding requests when the map changes or the Scene exits.
+
+During a native stair transfer, the map session pauses automatic Lua garbage collection for each floor-construction slice and restores it before returning (including on error), then advances collection in small steps after presenting cross-fade frames; if the collector was already stopped, it stays stopped.
 
 ### Functions and events
 

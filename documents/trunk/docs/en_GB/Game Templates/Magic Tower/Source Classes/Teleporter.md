@@ -12,7 +12,11 @@
 
 `stairDirection` uses the standalone `Enums.StairDirection` enum module and offers `None` (ordinary teleporter, the default), `Up` and `Down`, storing the matching string value. Configure every stair Blueprint, including custom variants, with its direction. Lua code loads `local StairDirection = require("Enums.StairDirection")` and uses `StairDirection.None`, `StairDirection.Up` or `StairDirection.Down`.
 
-Going up selects the nearest visible, surviving `Down` stair on the next map; going down selects an `Up` stair. Distance is measured from the source stair's offset position to each candidate's map position using squared Euclidean distance. Equal distances keep Actor order, and arrival applies the selected stair's `Offset`. A missing counterpart follows the standard cancellation path, restores movement and releases the transition freeze; it does not select another direction or an ordinary teleporter.
+Going up selects the nearest visible, surviving `Down` stair on the next map, and going down selects an `Up` stair. Distance is measured from the source stair's offset position to each candidate's map position using squared Euclidean distance; equal distances preserve Actor order, and arrival applies the selected stair's `Offset`.
+
+On native platforms, stairs between ordinary floors in the map root use a 0.5-second cross-fade: the departure frame shows the player on the stair, and the destination first appears with the player at the selected landing and visible damage readouts ready.
+
+On all platforms, if a cross-map stair transfer finds no matching stair after restoring the destination, the Scene returns the player to the departure map and cell, restores the previous movement setting and keeps the departure record without substituting another direction or an ordinary teleporter. Transfers to explicit coordinates do not require a destination stair. Map shortcuts remain blocked from the moment a transfer request is accepted until it completes or is cancelled.
 
 `FindNearestTeleporter(actors, position, stairDirection?)` accepts the same enum. Omitting the argument searches all teleporters; passing `None` filters ordinary teleporters. `IsAsideOrOverlapping` and general nearest-teleporter transfers search all directions.
 

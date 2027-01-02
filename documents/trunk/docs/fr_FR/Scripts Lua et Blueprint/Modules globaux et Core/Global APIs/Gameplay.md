@@ -167,7 +167,7 @@ Les constantes de politique et d’opération sont des propriétés statiques en
 ## Specs runtime
 
 - `GameplayAbilitySpec` stocke `ability`, `sourceKey` et `grantOrder`.
-- `ActiveGameplayEffect` stocke `handle`, `spec`, `stacks`, `applicationOrder` et les Specs de capacités accordées.
+- `ActiveGameplayEffect` stocke `handle`, `spec`, `stacks`, `applicationOrder` et `grantedAbilitySpecs` ; le retrait du dernier cumul ou la destruction du composant de système de capacités propriétaire vide `grantedAbilitySpecs`.
 
 ## Portée
 

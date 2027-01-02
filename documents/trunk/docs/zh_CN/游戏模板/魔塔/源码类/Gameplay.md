@@ -85,6 +85,7 @@
 | `calculate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | 不修改任何状态，生成 `Enums.BattleResultCode` 结果码与预校验后的伤害及 Game Over 规格。 |
 | `activate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | 执行战斗计算；当 `eventData.payload.commit` 为 `true` 时提交结算结果。 |
 | `CalculateDamagePerRound` | `attacker`, `defender` | `damage: number`, `details: table` | 静态方法。运行攻击、防御、伤害、命中次数与受击伤害事件管线。 |
+| `PreviewDamage` | `enemy`, `player` | `integer` 或 `nil` | 静态方法。按与 `calculate` 相同的战斗事件顺序返回预计损失的 HP（无法破防时返回 `nil`），不构造伤害/Game Over 规格，也不应用效果。 |
 | `CommitResult` | `result: GlobalCore.GameplayAbilityResult` | — | 静态方法。恰好应用一次预校验后的反击伤害效果。 |
 | `CalculateCriticalValue` | `enemy`, `player` | `GlobalCore.GameplayAbilityResult` | 静态方法。返回 `Enums.CriticalResultCode` 结果码。 |
 

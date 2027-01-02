@@ -139,6 +139,7 @@ For a property whose getter returns a stable `std::shared_ptr<T>`, set `retain =
 ## Review constructors and exclusions
 
 - **Constructors and static properties:** Mark constructors with `BIND_INIT` (invoked as `.new(...)` in Lua), class-level values with `BIND_CLASS_PROPERTY` (C++ static storage) and module-level values with `BIND_MODULE_PROPERTY`. Leave declarations unmarked to exclude them from bindings.
+- **Module property writes:** To route Lua assignments through a function, add `setter = <function>` to `BIND_MODULE_PROPERTY` (for example, `BIND_MODULE_PROPERTY(name = "DefaultFont", setter = setDefaultFont)`). Declare the function in the same namespace as the variable; it receives the converted value and must update the variable that Lua reads. Without a setter, Lua writes to the variable directly. Read-only and cached properties cannot declare a setter.
 - **Value copying:** A complete record marked `copyable = true` gains `copy()` and `deepcopy()` when every member has verified independent value semantics. Scalars, strings, containers and nested independent values qualify; pointers, Lua references and shared resources do not become deep-copyable from `copyable` alone. Complete native copies include private state only when an explicit complete type policy establishes that it is safe.
 
 ## Bind scoped enums

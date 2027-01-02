@@ -85,6 +85,7 @@ Les méthodes d’instance omettent le receveur implicite `self` (`Source.Gamepl
 | `calculate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | Produit un code `Enums.BattleResultCode` et des Specs de dégâts et de Game Over prévalidées, sans mutation. |
 | `activate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | Calcule et, en option, applique le résultat lorsque `eventData.payload.commit` vaut `true`. |
 | `CalculateDamagePerRound` | `attacker`, `defender` | `damage: number`, `details: table` | Statique. Exécute le pipeline d’événements d’attaque, de défense, de dégâts, de nombre de coups et de dégâts subis. |
+| `PreviewDamage` | `enemy`, `player` | `integer` ou `nil` | Statique. Traite les mêmes événements de combat que `calculate` et renvoie la perte de PV prévue (ou `nil` si le joueur ne peut pas infliger de dégâts), sans créer de Specs de dégâts ou de Game Over ni appliquer d’Effet. |
 | `CommitResult` | `result: GlobalCore.GameplayAbilityResult` | — | Statique. Applique exactement une fois l’effet de dégâts de riposte prévalidé. |
 | `CalculateCriticalValue` | `enemy`, `player` | `GlobalCore.GameplayAbilityResult` | Statique. Renvoie un code `Enums.CriticalResultCode`. |
 

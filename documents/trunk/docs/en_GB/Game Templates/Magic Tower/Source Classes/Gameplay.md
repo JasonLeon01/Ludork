@@ -85,6 +85,7 @@ Instance methods omit the implicit `self` receiver (`Source.Gameplay.MotaBattleA
 | `calculate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | Produces an `Enums.BattleResultCode` code and prevalidated damage/Game Over specs without mutation. |
 | `activate` | `abilitySystem: GlobalCore.AbilitySystemComponent`, `eventData: GlobalCore.GameplayEventData` | `GlobalCore.GameplayAbilityResult` | Calculates and optionally commits when `eventData.payload.commit` is `true`. |
 | `CalculateDamagePerRound` | `attacker`, `defender` | `damage: number`, `details: table` | Static. Runs the attack, defence, damage, hit-count and incoming-damage event pipeline. |
+| `PreviewDamage` | `enemy`, `player` | `integer` or `nil` | Static. Resolves the same combat events as `calculate` and returns the predicted HP loss, or `nil` if the player cannot damage the enemy, without creating damage/Game Over specs or applying Effects. |
 | `CommitResult` | `result: GlobalCore.GameplayAbilityResult` | — | Static. Applies the prevalidated counter-damage Effect exactly once. |
 | `CalculateCriticalValue` | `enemy`, `player` | `GlobalCore.GameplayAbilityResult` | Static. Returns an `Enums.CriticalResultCode` code. |
 

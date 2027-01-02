@@ -16,6 +16,8 @@ Choisissez les types d’API C++ natifs selon les valeurs qu’une interface acc
 
 Utilisez `RuntimeValue` pour les frontières ouvertes de script telles que les charges utiles d’événements, les broches Blueprint et les contextes de gameplay partagés. Convertissez vers un type concret avant d’entrer dans un algorithme à contrat fixe, en gardant l’absence distincte de zéro et des conteneurs vides.
 
+La lecture d’une propriété d’instance renvoyant un `RuntimeValue`, une identité opaque ou un `std::shared_ptr<T>` (y compris dans un `std::optional<T>`) ne prolonge pas la durée de vie du propriétaire de la propriété, tandis que les pointeurs empruntés restent dépendants de leur propriétaire. Par exemple, lire `event.instigator` renvoie l’acteur à Lua sans que cet acteur retienne l’événement ; conservez une référence distincte à l’événement si vous avez besoin de ses autres champs par la suite.
+
 ## Contrats natifs compilés
 
 - **Schémas de types compilés :** `<Runtime/TypeSchema.hpp>` définit des descriptions de types natifs récursives. `TypedDataService::compileType` analyse une description de script, et les surcharges typées de `resolveTypedDataValue` et `resolveRuntimeTypedValue` réutilisent ce schéma compilé. Les points d’entrée publics qui acceptent des tables de types mutables analysent la description fournie à chaque appel.

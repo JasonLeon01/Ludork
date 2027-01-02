@@ -167,7 +167,7 @@ Policy and operation constants are static, read-only properties on their owning 
 ## Runtime specs
 
 - `GameplayAbilitySpec` stores `ability`, `sourceKey` and `grantOrder`.
-- `ActiveGameplayEffect` stores `handle`, `spec`, `stacks`, `applicationOrder` and granted ability specs.
+- `ActiveGameplayEffect` stores `handle`, `spec`, `stacks`, `applicationOrder` and `grantedAbilitySpecs`; removing the final stack or destroying the owning Ability System Component clears `grantedAbilitySpecs`.
 
 ## Scope
 
