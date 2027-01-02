@@ -14,6 +14,7 @@ local NEIGHBOUR_OFFSETS = { NEIGHBOUR_OFFSET_DOWN, NEIGHBOUR_OFFSET_UP, NEIGHBOU
 
 ---@class Source.SceneComponents.MapClickAutoPath
 local MapClickAutoPath = {}
+MapClickAutoPath.InstantClickMove = false
 
 ---@type table<GameMap, Source.SceneComponents.MapClickAutoPath>
 local mapControllers = setmetatable({}, { __mode = "kv" })
@@ -170,6 +171,13 @@ end
 function MapClickAutoPath:_startAutoPath(player, start, goal, plan)
     self._routeState:setRoute(plan.route)
     self._routeState:trimThrough(start)
+    if MapClickAutoPath.InstantClickMove then
+        if self._routeState:hasRoute() then
+            self:_finishAutoPathImmediately(player, start)
+            self._routeState:clear()
+        end
+        return
+    end
     self._previewMapX = start.x
     self._previewMapY = start.y
     self._activeGoal = goal:copy()
@@ -227,7 +235,7 @@ function MapClickAutoPath:_finishAutoPathImmediately(player, start)
     local teleportPath = MapClickAutoPathRuntime.GetTeleportPathPositions(route, destination)
     local destinationPosition = Pool.Get("sf.Vector2f", sf.Vector2f, {
         x = destination.x,
-        y = destination.y
+        y = destination.y,
     })
     player:setMapPosition(destinationPosition)
     Pool.Put("sf.Vector2f", destinationPosition)
@@ -239,7 +247,7 @@ function MapClickAutoPath:_finishAutoPathImmediately(player, start)
     if not goalPassable and destination ~= goal then
         local moveOffset = Pool.Get("sf.Vector2i", sf.Vector2i, {
             x = goal.x - destination.x,
-            y = goal.y - destination.y
+            y = goal.y - destination.y,
         })
         player:MapMove(moveOffset)
         Pool.Put("sf.Vector2i", moveOffset)
@@ -306,7 +314,7 @@ function MapClickAutoPath:_buildAutoPathPlan(actor, start, goal)
     for _, offset in ipairs(NEIGHBOUR_OFFSETS) do
         local neighbour = Pool.Get("sf.Vector2i", sf.Vector2i, {
             x = goal.x + offset.x,
-            y = goal.y + offset.y
+            y = goal.y + offset.y,
         })
         if self:_isInMap(neighbour) and (neighbour == start or self._parent:isPathfindingPassable(actor, neighbour)) then
             local routeSteps

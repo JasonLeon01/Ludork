@@ -9,6 +9,7 @@
 ---@field route      sf.Vector2i[]
 
 ---@class Source.SceneComponents.MapClickAutoPath: ComponentBase
+---@field InstantClickMove     boolean                                    Complete the route on the first click or tap. Defaults to false.
 ---@field _parent              GameMap
 ---@field _routeState          PathRouteState
 ---@field _dangerState         Source.SceneComponents.MovementDangerState
@@ -28,8 +29,8 @@ function MapClickAutoPath.new(...) end
 
 ---@brief Component that pathfinds and moves an actor to the clicked tile.
 ---
---- This component listens for mouse clicks, finds a path to the
---- clicked tile, and moves the player actor along that path.
+--- A mouse click or touch tap starts a route. With InstantClickMove disabled,
+--- clicking or tapping the route endpoint again completes it immediately.
 
 ---@brief Initialise the MapClickAutoPath component.
 --- - gameMap: The game map this component operates on.
@@ -46,10 +47,7 @@ function MapClickAutoPath:cancel() end
 ---@param gameMap GameMap
 function MapClickAutoPath.CancelForMap(gameMap) end
 
----@brief Handle mouse click input to set pathfinding goals.
----
---- This method checks for left mouse button clicks and adds
---- the clicked map position to the pending goals queue.
+---@brief Queue pathfinding goals from left mouse clicks and touch taps.
 ---@param deltaTime number
 function MapClickAutoPath:onLateTick(deltaTime) end
 

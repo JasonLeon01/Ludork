@@ -18,6 +18,15 @@
     },
     "value": null
   },
+  "instantClickMove": {
+    "type": "bool",
+    "nullable": true,
+    "scriptDefault": {
+      "module": "Source.SceneComponents.MapClickAutoPath",
+      "field": "MapClickAutoPath.InstantClickMove"
+    },
+    "value": null
+  },
   "hideDisconnectedRegions": {
     "type": "bool",
     "nullable": true,

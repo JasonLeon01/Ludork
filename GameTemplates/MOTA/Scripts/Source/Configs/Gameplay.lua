@@ -57,6 +57,7 @@ function GameplayConfig.Apply()
     ---@cast data table<string, Engine.RuntimeDataValue>
     local damageHintLevel = readOverride(data, "enemyDamageHintLevel")
     local defeatShatterEffectEnabled = readBoolean(data, "enemyDefeatShatterEffectEnabled")
+    local instantClickMove = readBoolean(data, "instantClickMove")
     local hideDisconnectedRegions = readBoolean(data, "hideDisconnectedRegions")
     local enableShopRecord = readBoolean(data, "enableShopRecord")
     local maxSaveSlots = readPositiveNumber(data, "maxSaveSlots", true)
@@ -84,6 +85,11 @@ function GameplayConfig.Apply()
         local Enemy = require("Source.MapActors.Enemy")
 
         Enemy.DefeatShatterEffectEnabled = defeatShatterEffectEnabled
+    end
+    if instantClickMove ~= nil then
+        local MapClickAutoPath = require("Source.SceneComponents.MapClickAutoPath")
+
+        MapClickAutoPath.InstantClickMove = instantClickMove
     end
     if hideDisconnectedRegions ~= nil then
         GameMap.HideDisconnectedRegions = hideDisconnectedRegions
