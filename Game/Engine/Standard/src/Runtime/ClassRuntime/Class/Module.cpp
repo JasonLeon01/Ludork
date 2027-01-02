@@ -12,14 +12,17 @@
 #include <ClassServices.hpp>
 #include <LuaGlue/LuaGlue.hpp>
 #include <LuaInvocation.hpp>
+#include <LuaError.hpp>
 
 extern "C" {
+#include <lauxlib.h>
 #include <lua.h>
 }
 
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ludork::standard::class_runtime::detail {
@@ -133,19 +136,57 @@ bool isSubclass(lua_glue::ThisState state, const lua_glue::Table& value,
         lua_glue::StateView(state), value, targetClass);
 }
 
-bool isInstance(lua_glue::ThisState state, const lua_glue::Object& value,
-                const lua_glue::Object& target) {
-    lua_glue::StateView lua(state);
-    if (target.is<std::string>()) {
-        return target.as<std::string>() ==
-               lua_glue::TypeName(lua.lua_state(), value.get_type());
-    }
-    if (!target.is<lua_glue::Table>()) {
-        throw std::invalid_argument(
-            "Class.isInstance target must be a class or Lua type name");
-    }
-    return ludork::standard::class_runtime::isInstanceOf(
-        lua, value, target.as<lua_glue::Table>());
+int isInstance(lua_State* state) {
+    return ludork::standard::protectedLuaCallback(state, [state]() {
+        if (lua_gettop(state) != 2) {
+            throw std::invalid_argument(
+                "Class.isInstance requires a value and a type");
+        }
+        luaL_checkstack(state, 8, "Class type check stack cannot grow");
+        const int kind = lua_type(state, 1);
+        if (lua_type(state, 2) == LUA_TSTRING) {
+            std::size_t length = 0;
+            const char* name = lua_tolstring(state, 2, &length);
+            lua_pushboolean(state, std::string_view(name, length) ==
+                                       lua_glue::TypeName(
+                                           static_cast<lua_glue::Type>(kind)));
+            return 1;
+        }
+        if (!lua_istable(state, 2)) {
+            throw std::invalid_argument(
+                "Class.isInstance target must be a class or Lua type name");
+        }
+        if (kind != LUA_TUSERDATA && kind != LUA_TTABLE) {
+            lua_pushboolean(state, false);
+            return 1;
+        }
+        if (kind == LUA_TUSERDATA &&
+            lua_getiuservalue(state, 1, 1) == LUA_TTABLE) {
+            lua_pushstring(state, CLASS_FIELD);
+            if (lua_rawget(state, -2) == LUA_TTABLE) {
+                lua_pushstring(state, MRO_SET_FIELD);
+                if (lua_rawget(state, -2) != LUA_TTABLE) {
+                    lua_pop(state, 1);
+                    lua_pushstring(state, RUNTIME_MRO_SET_FIELD);
+                    lua_rawget(state, -2);
+                }
+                if (lua_istable(state, -1)) {
+                    lua_pushvalue(state, 2);
+                    const bool matched =
+                        lua_rawget(state, -2) == LUA_TBOOLEAN &&
+                        lua_toboolean(state, -1);
+                    lua_pushboolean(state, matched);
+                    return 1;
+                }
+            }
+        }
+        lua_settop(state, 2);
+        const bool matched = ludork::standard::class_runtime::isInstanceOf(
+            lua_glue::StateView(state), lua_glue::Object(state, 1),
+            lua_glue::Table(state, 2));
+        lua_pushboolean(state, matched);
+        return 1;
+    });
 }
 
 lua_glue::Object classType(lua_glue::ThisState state,
@@ -154,10 +195,26 @@ lua_glue::Object classType(lua_glue::ThisState state,
                                                    value);
 }
 
-bool hasOwnFieldFunction(lua_glue::ThisState state,
-                         const lua_glue::Object& target,
-                         const lua_glue::Object& key) {
-    return hasRawOwnField(lua_glue::StateView(state), target, key);
+int hasOwnFieldFunction(lua_State* state) {
+    if (lua_gettop(state) > 2) {
+        return luaL_error(state, "Class.hasOwnField requires a value and key");
+    }
+    luaL_checkstack(state, 8, "Field check stack cannot grow");
+    lua_settop(state, 2);
+    int fields = 1;
+    if (lua_type(state, 1) == LUA_TUSERDATA) {
+        lua_getiuservalue(state, 1, 1);
+        fields = lua_gettop(state);
+    }
+    bool present = false;
+    if (lua_istable(state, fields)) {
+        lua_pushvalue(state, 2);
+        present = lua_rawget(state, fields) != LUA_TNIL;
+        lua_pop(state, 1);
+    }
+    const bool explicitNil = hasExplicitNilField(state, 1, 2);
+    lua_pushboolean(state, present || explicitNil);
+    return 1;
 }
 
 lua_glue::Table getMroFunction(lua_glue::ThisState state,

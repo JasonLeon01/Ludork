@@ -24,15 +24,6 @@ extern "C" {
 
 namespace ludork::standard::class_runtime::detail {
 
-bool isNativeInitializer(const lua_glue::Table& nativeType,
-                         const lua_glue::Object& member) {
-    const lua_glue::Object initializer =
-        nativeType.raw_get<lua_glue::Object>(NATIVE_INITIALIZER_FIELD);
-    return initializer.is<lua_glue::Function>() &&
-           member.is<lua_glue::Function>() &&
-           objectsRawEqual(initializer, member);
-}
-
 std::string nativeTypeName(lua_glue::StateView lua,
                            const lua_glue::Table& nativeType) {
     const lua_glue::Object rawTypeInfo = typeInfoOf(lua, nativeType);
@@ -369,13 +360,13 @@ bool nativeFallbackMemberEligible(std::string_view name) {
            name != "class_cast";
 }
 
-bool nativeFallbackMemberEligible(const lua_glue::Object& key) {
-    return key.get_type() != lua_glue::Type::String ||
-           nativeFallbackMemberEligible(key.as<std::string_view>());
-}
-
 std::vector<lua_glue::Table> nativeRoots(lua_glue::StateView lua,
                                          const lua_glue::Table& classTable) {
+    lua_glue::Table cache = classLookupOwners(lua, classTable, "nativeRoots");
+    const lua_glue::Object cached = cache.raw_get<lua_glue::Object>(1);
+    if (cached.is<lua_glue::Table>()) {
+        return tableList(cached.as<lua_glue::Table>());
+    }
     std::vector<lua_glue::Table> result;
     const lua_glue::Table mro = getMro(lua, classTable);
     for (std::size_t index = 2; index <= mro.size(); ++index) {
@@ -398,6 +389,11 @@ std::vector<lua_glue::Table> nativeRoots(lua_glue::StateView lua,
             result.push_back(nativeType);
         }
     }
+    lua_glue::Table roots = lua.create_table();
+    for (const lua_glue::Table& root : result) {
+        roots.add(root);
+    }
+    cache.raw_set(1, roots);
     return result;
 }
 

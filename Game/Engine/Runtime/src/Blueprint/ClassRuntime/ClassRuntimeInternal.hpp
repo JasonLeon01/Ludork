@@ -37,8 +37,7 @@ std::vector<ClassRuntimeState::ClassRecord::ConfigReference> configReferences(
     const RuntimeValue& owner);
 ClassRuntimeState::ClassRecord::InstanceAttributePlan compileAttributePlan(
     const std::string& name, const RuntimeValue& value,
-    const RuntimeValue& parentClass, const RuntimeValue& fieldMetadata,
-    const RuntimeValue& targetType, bool copyOnly);
+    const RuntimeValue& parentClass, const RuntimeValue& fieldMetadata);
 std::string normalizeScriptMixinPath(const std::string& value);
 bool isScriptMixinReservedName(const std::string& name);
 RuntimeValue loadScriptMixin(const std::string& classPath,

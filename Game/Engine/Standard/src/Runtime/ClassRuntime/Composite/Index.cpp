@@ -1,10 +1,7 @@
 #include "Composite/CompositeRuntime.hpp"
 
-#include "Detail/ClassNativeInterop.hpp"
 #include "Detail/Hierarchy.hpp"
-#include "Detail/LuaSupport.hpp"
 #include "Detail/RuntimeState.hpp"
-#include "Detail/TypeQueries.hpp"
 #include "Detail/TypedFields.hpp"
 #include "Instance/InstanceRuntime.hpp"
 #include "Native/NativeRuntime.hpp"
@@ -20,56 +17,9 @@ extern "C" {
 
 #include <cstddef>
 #include <stdexcept>
-#include <string>
 #include <string_view>
 
 namespace ludork::standard::class_runtime::detail {
-
-// Inspect the live MRO. A cached miss would hide newly installed members.
-bool pushPlainFieldMro(lua_State* state, int fields, bool writing) {
-    if (lua_type(state, 2) != LUA_TSTRING || !lua_checkstack(state, 16)) {
-        return false;
-    }
-    lua_pushstring(state, CLASS_FIELD);
-    if (lua_rawget(state, fields) != LUA_TTABLE) {
-        return false;
-    }
-    pushClassLookupMro(state, -1);
-    const int mro = lua_gettop(state);
-    const auto count = static_cast<lua_Integer>(lua_rawlen(state, mro));
-    for (lua_Integer i = 1; i <= count; ++i) {
-        lua_settop(state, mro);
-        if (lua_rawgeti(state, mro, i) != LUA_TTABLE) {
-            return false;
-        }
-        const bool script = isClass(state, -1);
-        const bool scriptSetter = writing && script;
-        if (!scriptSetter) {
-            lua_pushvalue(state, 2);
-            if (lua_rawget(state, -2) != LUA_TNIL) {
-                return false;
-            }
-            lua_pop(state, 1);
-            // C3 includes the runtime ancestors of every native base.
-            // Prove absence once before trying their dynamic fallbacks.
-            if (!writing &&
-                (hasExplicitNilField(state, -1, 2) ||
-                 (!script && nativeTypeDeclaresProperty(state, -1, 2)))) {
-                return false;
-            }
-        }
-        lua_pushstring(state, scriptSetter ? protocol::CLASS_SETTERS_FIELD
-                                           : protocol::CLASS_GETTERS_FIELD);
-        if (lua_rawget(state, -2) == LUA_TTABLE) {
-            lua_pushvalue(state, 2);
-            if (lua_rawget(state, -2) != LUA_TNIL) {
-                return false;
-            }
-        }
-    }
-    lua_settop(state, mro);
-    return true;
-}
 
 namespace {
 
@@ -98,48 +48,49 @@ lua_glue::Table createCompositeMetatable(lua_glue::StateView lua,
     return metatable;
 }
 
-lua_glue::Object nativeClassMember(
-    lua_glue::StateView lua, const lua_glue::Table& fields,
-    const lua_glue::Table& classTable, const lua_glue::Table& nativeType,
-    const lua_glue::Object& target, const lua_glue::Object& key,
-    const lua_glue::Object& member, lua_glue::Object receiver) {
-    if (!member.is<lua_glue::Function>()) {
-        return member;
-    }
-    if (isNativeInitializer(nativeType, member)) {
-        receiver = target;
-    } else if (receiver.get_type() != lua_glue::Type::Userdata) {
-        receiver = ensureDefaultNativeObject(lua, target, nativeType);
-    }
-    const auto wrapper = cachedNativeMethod(lua, fields, key, member, receiver,
-                                            nativeType, false);
-    cacheFastIndex(lua, fields, classTable, key, FastIndexKind::Value, wrapper);
-    return wrapper;
+int rawField(lua_State* state, int table, const char* name) {
+    table = lua_absindex(state, table);
+    lua_pushstring(state, name);
+    return lua_rawget(state, table);
 }
 
-bool pushUndeclaredField(lua_State* state, int fields) {
-    if (!pushPlainFieldMro(state, fields, false)) {
-        return false;
+void pushReceiver(lua_State* state, int fields, int name) {
+    if (rawField(state, fields, protocol::NATIVE_OBJECTS_FIELD) == LUA_TTABLE) {
+        lua_pushvalue(state, name);
+        lua_rawget(state, -2);
+        lua_remove(state, -2);
+    } else {
+        lua_pop(state, 1);
+        lua_pushnil(state);
     }
-    const int mro = lua_gettop(state);
-    const int type = mro - 1;
-    lua_pushstring(state, NATIVE_METHOD_CACHE_FIELD);
-    if (lua_rawget(state, fields) == LUA_TTABLE) {
-        lua_pushvalue(state, 2);
-        if (lua_rawget(state, -2) != LUA_TNIL) {
-            return false;
+}
+
+void pushMethod(lua_State* state, int fields, int type, int owner, int method,
+                int receiver, bool objectMember) {
+    if (!objectMember) {
+        rawField(state, owner, NATIVE_INITIALIZER_FIELD);
+        const bool initializer = lua_rawequal(state, method, -1);
+        lua_pop(state, 1);
+        if (initializer) {
+            receiver = 1;
+        } else if (lua_type(state, receiver) != LUA_TUSERDATA) {
+            ensureDefaultNativeObject(lua_glue::StateView(state),
+                                      lua_glue::Object(state, 1),
+                                      lua_glue::Table(state, owner))
+                .push(state);
+            receiver = lua_gettop(state);
         }
     }
-    lua_settop(state, mro);
-    if (hasExplicitNilField(state, 1, 2)) {
-        lua_pushnil(state);
-        return true;
-    }
-    std::size_t length = 0;
-    const char* key = lua_tolstring(state, 2, &length);
-    if (!nativeFallbackMemberEligible(std::string_view(key, length))) {
-        return false;
-    }
+    pushCachedNativeMethod(state, fields, 2, method, receiver, owner,
+                           objectMember);
+    cacheFastIndex(state, fields, type, 2, FastIndexKind::Value, -1);
+}
+
+// Check inherited native members only after the script override search.
+// The first dynamic fallback can change the members of subsequent bases.
+void pushInheritedMember(lua_State* state, int fields, int type, int mro,
+                         bool undeclared) {
+    const bool fallback = nativeFallbackMemberEligible(state, 2);
     const auto count = static_cast<lua_Integer>(lua_rawlen(state, mro));
     for (lua_Integer i = 2; i <= count; ++i) {
         lua_settop(state, mro);
@@ -147,179 +98,216 @@ bool pushUndeclaredField(lua_State* state, int fields) {
             continue;
         }
         const int owner = lua_gettop(state);
-        if (!pushUndeclaredNativeMember(state, owner, 2)) {
+        if (undeclared) {
+            if (!pushUndeclaredNativeMember(state, owner, 2)) {
+                continue;
+            }
+            if (lua_isfunction(state, -1)) {
+                const int member = lua_gettop(state);
+                nativeObjectForType(lua_glue::StateView(state),
+                                    lua_glue::Table(state, fields),
+                                    lua_glue::Table(state, owner))
+                    .push(state);
+                pushMethod(state, fields, type, owner, member,
+                           lua_gettop(state), false);
+            }
+            return;
+        }
+        if (!lua_getmetatable(state, owner) ||
+            rawField(state, -1, protocol::CLASS_TYPE_FIELD) != LUA_TTABLE) {
             continue;
         }
-        const int member = lua_gettop(state);
-        if (lua_isfunction(state, member)) {
-            const lua_glue::StateView lua(state);
-            const lua_glue::Table nativeType(state, owner);
-            const lua_glue::Table userFields(state, fields);
-            nativeClassMember(lua, userFields, lua_glue::Table(state, type),
-                              nativeType, lua_glue::Object(state, 1),
-                              lua_glue::Object(state, 2),
-                              lua_glue::Object(state, member),
-                              nativeObjectForType(lua, userFields, nativeType))
-                .push(state);
+        const bool declared = lua_type(state, 2) == LUA_TSTRING &&
+                              nativeTypeDeclaresProperty(state, owner, 2);
+        if (!declared && !fallback) {
+            continue;
         }
-        return true;
+        if (rawField(state, -1, "name") != LUA_TSTRING) {
+            throw std::runtime_error(
+                "Native class is missing its qualified type name");
+        }
+        pushReceiver(state, fields, lua_gettop(state));
+        const int receiver = lua_gettop(state);
+        int nativeValue = 0;
+        const int kind = nativeDefinitionType(state, owner, 2);
+        if (lua_type(state, receiver) == LUA_TUSERDATA &&
+            (kind == LUA_TFUNCTION || (declared && kind != LUA_TNIL))) {
+            lua_pushvalue(state, 2);
+            if (lua_gettable(state, receiver) != LUA_TFUNCTION) {
+                return;
+            }
+            nativeValue = lua_gettop(state);
+        }
+        rawMember(lua_glue::StateView(state), lua_glue::Table(state, owner),
+                  lua_glue::Object(state, 2))
+            .push(state);
+        if (!lua_isnil(state, -1)) {
+            if (lua_isfunction(state, -1)) {
+                pushMethod(state, fields, type, owner, lua_gettop(state),
+                           receiver, false);
+            }
+            return;
+        }
+        if (nativeValue) {
+            pushMethod(state, fields, type, owner, nativeValue, receiver, true);
+            return;
+        }
     }
     lua_pushnil(state);
-    return true;
 }
 
-}  // namespace
-
-// ── Read fast path
-// ────────────────────────────────────────────────────────────
-
-lua_glue::Object compositeIndexSlow(lua_glue::Object target,
-                                    lua_glue::Object key,
-                                    lua_glue::ThisState state) {
-    lua_glue::StateView lua(state);
-    const lua_glue::Table fields =
-        class_native::getUserFields(lua, target, false);
-    if (rawBool(fields, NATIVE_CONSTRUCTION_FAILED_FIELD)) {
-        throw std::runtime_error("Class instance construction failed");
+void pushResolvedMember(lua_State* state, int fields) {
+    luaL_checkstack(state, 24, "Composite lookup stack cannot grow");
+    if (rawField(state, fields, CLASS_FIELD) != LUA_TTABLE) {
+        lua_pushnil(state);
+        return;
     }
-    const lua_glue::Object field = fields.raw_get<lua_glue::Object>(key);
-    if (field.valid() && field.get_type() != lua_glue::Type::Nil) {
-        return field;
+    const int type = lua_gettop(state);
+    if (lua_type(state, 2) == LUA_TSTRING) {
+        std::size_t length = 0;
+        const char* key = lua_tolstring(state, 2, &length);
+        if (std::string_view(key, length) == "dispose") {
+            instanceDisposeMethod(lua_glue::StateView(state),
+                                  lua_glue::Table(state, type),
+                                  lua_glue::Object(state, 2))
+                .push(state);
+            if (lua_isfunction(state, -1)) {
+                cacheFastIndex(state, fields, type, 2, FastIndexKind::Value,
+                               -1);
+                return;
+            }
+            lua_pop(state, 1);
+        }
     }
-    const lua_glue::Object rawClass =
-        fields.raw_get<lua_glue::Object>(CLASS_FIELD);
-    if (!rawClass.is<lua_glue::Table>()) {
-        return nilObject(lua);
-    }
-    const lua_glue::Table classTable = rawClass.as<lua_glue::Table>();
-    const lua_glue::Object disposeMethod =
-        instanceDisposeMethod(lua, classTable, key);
-    if (disposeMethod.is<lua_glue::Function>()) {
-        cacheFastIndex(lua, fields, classTable, key, FastIndexKind::Value,
-                       disposeMethod);
-        return disposeMethod;
-    }
-    const lua_glue::Object getter =
-        findAccessor(lua, classTable, protocol::CLASS_GETTERS_FIELD, key);
-    if (getter.is<lua_glue::Function>()) {
-        cacheFastClassOwner(lua, fields, classTable, key,
+    pushClassGetter(state, type, 2);
+    if (lua_isfunction(state, -1)) {
+        cacheFastClassOwner(state, fields, type, 2,
                             protocol::CLASS_GETTERS_FIELD,
                             FastIndexKind::Getter);
-        return getter.as<lua_glue::Function>()(target);
+        lua_pushvalue(state, 1);
+        if (ludork::standard::protectedLuaCall(state, 1, 1) != LUA_OK) {
+            throw std::runtime_error(
+                ludork::standard::luaErrorMessage(state, -1));
+        }
+        return;
     }
-    const lua_glue::Table mro = getMro(lua, classTable);
-    for (std::size_t index = 2; index <= mro.size(); ++index) {
-        const lua_glue::Object rawType = mro[index];
-        if (!rawType.is<lua_glue::Table>()) {
+    lua_pop(state, 1);
+    pushClassLookupMro(state, type);
+    const int mro = lua_gettop(state);
+    // Gather the first script owner and first direct native method while
+    // checking the full MRO for native properties, which take precedence.
+    const bool fallback = nativeFallbackMemberEligible(state, 2);
+    const bool stringKey = lua_type(state, 2) == LUA_TSTRING;
+    bool undeclared = fallback && stringKey;
+    const auto count = static_cast<lua_Integer>(lua_rawlen(state, mro));
+    lua_pushnil(state);
+    const int script = lua_gettop(state);
+    int first = 0;
+    int receiver = 0;
+    int method = 0;
+    for (lua_Integer i = 1; i <= count; ++i) {
+        lua_settop(state, method ? method : script);
+        if (lua_rawgeti(state, mro, i) != LUA_TTABLE) {
             continue;
         }
-        const lua_glue::Table nativeType = rawType.as<lua_glue::Table>();
-        if (!isNativeType(lua, nativeType)) {
-            continue;
-        }
-        const bool declaredProperty =
-            nativeTypeDeclaresProperty(nativeType, key);
-        if (!declaredProperty && !nativeFallbackMemberEligible(key)) {
-            continue;
-        }
-        const lua_glue::Object nativeDefinition =
-            nativeTypeDefinition(lua, nativeType, key);
-        if (!nativeDefinition.valid() ||
-            nativeDefinition.get_type() == lua_glue::Type::Nil) {
-            continue;
-        }
-        if (!declaredProperty && !nativeDefinition.is<lua_glue::Function>()) {
-            continue;
-        }
-        lua_glue::Object nativeObject =
-            nativeObjectForType(lua, fields, nativeType);
-        if ((nativeObject.get_type() != lua_glue::Type::Userdata) &&
-            declaredProperty) {
-            nativeObject = ensureDefaultNativeObject(lua, target, nativeType);
-        }
-        if ((nativeObject.get_type() != lua_glue::Type::Userdata)) {
-            continue;
-        }
-        const lua_glue::Object nativeValue =
-            protectedIndex(lua, nativeObject, key);
-        if (declaredProperty || !nativeValue.is<lua_glue::Function>()) {
-            cacheFastIndex(
-                lua, fields, classTable, key, FastIndexKind::NativeMember,
-                lua_glue::MakeObject(lua, nativeTypeName(lua, nativeType)));
-            return nativeValue;
-        }
-    }
-    if (hasExplicitNilField(lua, target, key)) {
-        return nilObject(lua);
-    }
-    bool foundScriptMember = false;
-    const lua_glue::Object scriptMember =
-        findScriptMember(lua, classTable, key, &foundScriptMember);
-    if (foundScriptMember) {
-        cacheFastClassOwner(lua, fields, classTable, key, "scriptMembers",
-                            FastIndexKind::ScriptMember);
-        return scriptMember;
-    }
-    const lua_glue::Object cachedNative =
-        findCachedNativeMethod(lua, fields, key);
-    if (cachedNative.is<lua_glue::Function>()) {
-        cacheFastIndex(lua, fields, classTable, key, FastIndexKind::Value,
-                       cachedNative);
-        return cachedNative;
-    }
-    for (std::size_t index = 2; index <= mro.size(); ++index) {
-        const lua_glue::Object rawType = mro[index];
-        if (!rawType.is<lua_glue::Table>()) {
-            continue;
-        }
-        const lua_glue::Table nativeType = rawType.as<lua_glue::Table>();
-        if (!isNativeType(lua, nativeType)) {
-            continue;
-        }
-        const bool declaredProperty =
-            nativeTypeDeclaresProperty(nativeType, key);
-        if (!declaredProperty && !nativeFallbackMemberEligible(key)) {
-            continue;
-        }
-        lua_glue::Object nativeObject =
-            nativeObjectForType(lua, fields, nativeType);
-        lua_glue::Object nativeValue = nilObject(lua);
-        if ((nativeObject.get_type() == lua_glue::Type::Userdata)) {
-            const lua_glue::Object nativeDefinition =
-                nativeTypeDefinition(lua, nativeType, key);
-            if (nativeDefinition.valid() &&
-                nativeDefinition.get_type() != lua_glue::Type::Nil &&
-                (declaredProperty ||
-                 nativeDefinition.is<lua_glue::Function>())) {
-                nativeValue = protectedIndex(lua, nativeObject, key);
-                if (!nativeValue.is<lua_glue::Function>()) {
-                    return nativeValue;
+        const int owner = lua_gettop(state);
+        if (isClass(state, owner)) {
+            if (lua_isnil(state, script)) {
+                lua_pushvalue(state, 2);
+                if (lua_rawget(state, owner) != LUA_TNIL ||
+                    hasExplicitNilField(state, owner, 2)) {
+                    lua_copy(state, owner, script);
+                    undeclared = false;
                 }
             }
+            continue;
         }
-        const lua_glue::Object member = rawMember(lua, nativeType, key);
-        if (member.valid() && member.get_type() != lua_glue::Type::Nil) {
-            return nativeClassMember(lua, fields, classTable, nativeType,
-                                     target, key, member, nativeObject);
+        if (i == 1 || !lua_getmetatable(state, owner) ||
+            rawField(state, -1, protocol::CLASS_TYPE_FIELD) != LUA_TTABLE) {
+            continue;
         }
-        if (nativeValue.is<lua_glue::Function>()) {
-            const lua_glue::Object wrapper = cachedNativeMethod(
-                lua, fields, key, nativeValue, nativeObject, nativeType, true);
-            cacheFastIndex(lua, fields, classTable, key, FastIndexKind::Value,
-                           wrapper);
-            return wrapper;
+        const bool isFirstNative = first == 0;
+        if (isFirstNative) {
+            first = owner;
+        }
+        const int kind = nativeDefinitionType(state, owner, 2);
+        if (kind == LUA_TNIL) {
+            if (undeclared && nativeTypeDeclaresProperty(state, owner, 2)) {
+                undeclared = false;
+            }
+            continue;
+        }
+        undeclared = false;
+        const bool declared =
+            stringKey && nativeTypeDeclaresProperty(state, owner, 2);
+        if (!declared && (!fallback || kind != LUA_TFUNCTION)) {
+            continue;
+        }
+        if (rawField(state, -1, "name") != LUA_TSTRING) {
+            throw std::runtime_error(
+                "Native class is missing its qualified type name");
+        }
+        const int name = lua_gettop(state);
+        pushReceiver(state, fields, name);
+        if (declared && lua_type(state, -1) != LUA_TUSERDATA) {
+            lua_pop(state, 1);
+            ensureDefaultNativeObject(lua_glue::StateView(state),
+                                      lua_glue::Object(state, 1),
+                                      lua_glue::Table(state, owner))
+                .push(state);
+        }
+        if (lua_type(state, -1) != LUA_TUSERDATA) {
+            continue;
+        }
+        const int object = lua_gettop(state);
+        lua_pushvalue(state, 2);
+        if (lua_gettable(state, object) != LUA_TFUNCTION || declared) {
+            cacheFastIndex(state, fields, type, 2, FastIndexKind::NativeMember,
+                           name);
+            return;
+        }
+        if (isFirstNative) {
+            lua_pushvalue(state, 2);
+            if (lua_rawget(state, owner) == LUA_TFUNCTION &&
+                lua_rawequal(state, -1, -2)) {
+                receiver = object;
+                method = lua_gettop(state);
+            }
         }
     }
-    return nilObject(lua);
+    if (hasExplicitNilField(state, 1, 2)) {
+        lua_pushnil(state);
+        return;
+    }
+    if (lua_istable(state, script)) {
+        cacheFastIndex(state, fields, type, 2, FastIndexKind::ScriptMember,
+                       script);
+        lua_pushvalue(state, 2);
+        lua_rawget(state, script);
+        return;
+    }
+    if (method) {
+        pushMethod(state, fields, type, first, method, receiver, false);
+        return;
+    }
+    if (rawField(state, fields, NATIVE_METHOD_CACHE_FIELD) == LUA_TTABLE) {
+        lua_pushvalue(state, 2);
+        if (lua_rawget(state, -2) == LUA_TTABLE) {
+            findCachedNativeMethod(lua_glue::StateView(state),
+                                   lua_glue::Table(state, fields),
+                                   lua_glue::Object(state, 2))
+                .push(state);
+            if (lua_isfunction(state, -1)) {
+                cacheFastIndex(state, fields, type, 2, FastIndexKind::Value,
+                               -1);
+                return;
+            }
+        }
+    }
+    pushInheritedMember(state, fields, type, mro, undeclared);
 }
 
-void invalidateFastIndexEntry(lua_State* state, int cacheIndex) {
-    lua_pushvalue(state, 2);
-    lua_pushnil(state);
-    lua_rawset(state, cacheIndex);
-}
-
-int compositeIndex(lua_State* state) {
+int readComposite(lua_State* state, bool useCache) {
     return ludork::standard::protectedLuaCallback(state, [&]() -> int {
         if (lua_type(state, 1) == LUA_TUSERDATA &&
             lua_getiuservalue(state, 1, 1) == LUA_TTABLE) {
@@ -339,8 +327,9 @@ int compositeIndex(lua_State* state) {
             }
             lua_pop(state, 1);
 
-            lua_getfield(state, fieldsIndex, FAST_INDEX_CACHE_FIELD);
-            if (lua_istable(state, -1)) {
+            if (useCache &&
+                lua_getfield(state, fieldsIndex, FAST_INDEX_CACHE_FIELD) ==
+                    LUA_TTABLE) {
                 const int cacheIndex = lua_absindex(state, -1);
                 lua_pushvalue(state, 2);
                 lua_rawget(state, cacheIndex);
@@ -442,19 +431,41 @@ int compositeIndex(lua_State* state) {
                 }
             }
             lua_settop(state, fieldsIndex);
-            if (pushUndeclaredField(state, fieldsIndex)) {
-                return returnTopValue(state);
-            }
+            pushResolvedMember(state, fieldsIndex);
+            return returnTopValue(state);
         }
-        lua_settop(state, 2);
-        lua_glue::StateView lua(state);
-        const lua_glue::Object target =
-            lua_glue::Read<lua_glue::Object>(state, 1);
-        const lua_glue::Object key = lua_glue::Read<lua_glue::Object>(state, 2);
-        const lua_glue::Object result = compositeIndexSlow(target, key, state);
-        result.push(state);
-        return returnTopValue(state);
+        lua_pushnil(state);
+        return 1;
     });
+}
+
+}  // namespace
+
+void invalidateFastIndexEntry(lua_State* state, int cacheIndex) {
+    lua_pushvalue(state, 2);
+    lua_pushnil(state);
+    lua_rawset(state, cacheIndex);
+}
+
+int compositeIndex(lua_State* state) {
+    return readComposite(state, true);
+}
+
+lua_glue::Object compositeIndexSlow(lua_glue::Object target,
+                                    lua_glue::Object key,
+                                    lua_glue::ThisState state) {
+    lua_glue::detail::AccessScope execution(state);
+    if (!execution.active() || !lua_checkstack(state, 3)) {
+        throw std::runtime_error("Composite lookup stack unavailable");
+    }
+    const lua_glue::StackGuard stack(state);
+    lua_pushcfunction(state, [](lua_State* inner) {
+        return readComposite(inner, false);
+    });
+    target.push(state);
+    key.push(state);
+    lua_glue::ProtectedStackCall(state, 2, 1);
+    return lua_glue::Object(state, -1);
 }
 
 // ── Composite metatable creation

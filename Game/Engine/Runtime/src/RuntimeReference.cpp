@@ -1,5 +1,8 @@
 #include <Runtime/RuntimeReference.hpp>
 #include <ClassRuntimeProtocol.hpp>
+#include <LudorkRuntimeBinding/RegistryReference.hpp>
+#include <Cast.hpp>
+#include <cstdint>
 #include <JsonRuntimeProtocol.hpp>
 #include <Runtime/RuntimeObject.hpp>
 
@@ -29,6 +32,56 @@ lua_glue::Object write(lua_glue::StateView lua, const RuntimeValue& value) {
     return binding::writeLuaValue(lua, value);
 }
 
+// Keep short-lived metadata keys and values on the active VM stack.
+void pushFieldValue(lua_State* state, const RuntimeValue& value) {
+    if (value.isNil()) {
+        lua_pushnil(state);
+    } else if (const auto* handle = value.getIf<RuntimeHandle>()) {
+        const auto* owner =
+            ludork::Cast<const binding::LuaRegistryReferenceOwner>(
+                handle->identity().get());
+        if (owner != nullptr) {
+            if (!owner->registryReference().pushUnderExecutionScope(state)) {
+                throw std::runtime_error(
+                    "Lua registry reference is no longer available");
+            }
+        } else {
+            write(lua_glue::StateView(state), value).push(state);
+        }
+    } else if (const auto* name = value.getIf<std::string>()) {
+        lua_glue::Push(state, *name);
+    } else if (const auto* number = value.getIf<std::int64_t>()) {
+        lua_pushinteger(state, *number);
+    } else if (const auto* number = value.getIf<double>()) {
+        lua_pushnumber(state, *number);
+    } else if (const auto* flag = value.getIf<bool>()) {
+        lua_pushboolean(state, *flag);
+    } else {
+        write(lua_glue::StateView(state), value).push(state);
+    }
+}
+
+RuntimeValue readFieldValue(lua_State* state, int index) {
+    switch (lua_type(state, index)) {
+        case LUA_TNIL:
+            return {};
+        case LUA_TBOOLEAN:
+            return RuntimeValue(lua_toboolean(state, index) != 0);
+        case LUA_TNUMBER:
+            if (lua_isinteger(state, index)) {
+                return RuntimeValue(
+                    static_cast<std::int64_t>(lua_tointeger(state, index)));
+            }
+            return RuntimeValue(
+                static_cast<double>(lua_tonumber(state, index)));
+        case LUA_TSTRING:
+            return RuntimeValue(lua_glue::Read<std::string>(state, index));
+        default:
+            return detail::readRuntimeReference(
+                lua_glue::Read<lua_glue::Object>(state, index));
+    }
+}
+
 RuntimeHandle capture(const lua_glue::Object& value) {
     return RuntimeHandle(
         binding::readOpaqueIdentity<RuntimeIdentityPtr>(value));
@@ -52,8 +105,7 @@ RuntimeValue::Array collect(lua_State* state, int base, int count) {
     RuntimeValue::Array values;
     values.reserve(static_cast<std::size_t>(count));
     for (int index = 1; index <= count; ++index) {
-        values.push_back(detail::readRuntimeReference(
-            lua_glue::Read<lua_glue::Object>(state, base + index)));
+        values.push_back(readFieldValue(state, base + index));
     }
     return values;
 }
@@ -87,9 +139,7 @@ RuntimeData data(const RuntimeValue& value) {
 
 RuntimeValue retain(const RuntimeValue& value) {
     RuntimeScope scope;
-    if (const RuntimeData* data = value.getIf<RuntimeData>();
-        data != nullptr && data->getIf<RuntimeData::Array>() == nullptr &&
-        data->getIf<RuntimeData::Map>() == nullptr) {
+    if (detail::isScalarData(value)) {
         return value;
     }
     const lua_glue::Object raw =
@@ -107,9 +157,7 @@ RuntimeValue retain(const RuntimeValue& value) {
 
 RuntimeValue snapshot(const RuntimeValue& value) {
     RuntimeScope scope;
-    if (const RuntimeData* data = value.getIf<RuntimeData>();
-        data != nullptr && data->getIf<RuntimeData::Array>() == nullptr &&
-        data->getIf<RuntimeData::Map>() == nullptr) {
+    if (detail::isScalarData(value)) {
         return value;
     }
     return binding::readLuaValue<RuntimeValue>(
@@ -259,9 +307,19 @@ RuntimeValue get(const RuntimeHandle& target, const RuntimeValue& key) {
 
 RuntimeValue rawGet(const RuntimeHandle& target, const RuntimeValue& key) {
     RuntimeScope scope;
-    lua_glue::StateView lua(scope.state());
-    return detail::readRuntimeReference(
-        detail::runtimeIndex(lua, write(lua, target), write(lua, key), true));
+    lua_State* state = scope.state();
+    const lua_glue::StackGuard stack(state);
+    standard::ensureLuaStack(state, 5, "runtime raw lookup");
+    pushFieldValue(state, target);
+    if (lua_type(state, -1) == LUA_TUSERDATA) {
+        lua_getiuservalue(state, -1, 1);
+    }
+    if (!lua_istable(state, -1)) {
+        return {};
+    }
+    pushFieldValue(state, key);
+    lua_rawget(state, -2);
+    return readFieldValue(state, -1);
 }
 
 void set(const RuntimeHandle& target, const RuntimeValue& key,
@@ -275,9 +333,20 @@ void set(const RuntimeHandle& target, const RuntimeValue& key,
 void rawSet(const RuntimeHandle& target, const RuntimeValue& key,
             const RuntimeValue& value) {
     RuntimeScope scope;
-    lua_glue::StateView lua(scope.state());
-    detail::runtimeAssign(lua, write(lua, target), write(lua, key),
-                          write(lua, value), true);
+    lua_State* state = scope.state();
+    const lua_glue::StackGuard stack(state);
+    standard::ensureLuaStack(state, 6, "runtime raw assignment");
+    lua_pushcfunction(state, [](lua_State* inner) {
+        lua_rawset(inner, 1);
+        return 0;
+    });
+    pushFieldValue(state, target);
+    if (!lua_istable(state, -1)) {
+        throw std::invalid_argument("Raw assignment requires a table");
+    }
+    pushFieldValue(state, key);
+    pushFieldValue(state, value);
+    lua_glue::ProtectedStackCall(state, 3, 0);
 }
 
 Entries entries(const RuntimeHandle& target) {
@@ -508,6 +577,9 @@ std::optional<FunctionSource> functionSource(const RuntimeValue& callable) {
 
 RuntimeValue deepCopy(const RuntimeValue& value) {
     RuntimeScope scope;
+    if (detail::isScalarData(value)) {
+        return value;
+    }
     lua_glue::StateView lua(scope.state());
     return detail::readRuntimeReference(
         standard::class_runtime::deepCopy(lua, write(lua, value)));

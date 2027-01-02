@@ -80,7 +80,7 @@ RuntimeValue snapshotContainer(const RuntimeValue& value) {
 TypeSchema enumValueType(const TypeSchema& type) {
     const RuntimeValue source =
         metadataRuntime().resolveType(schemaValue(type), {});
-    const RuntimeValue values = ludork::runtime::reference::snapshot(source);
+    const RuntimeValue values = snapshotContainer(source);
     return ludork::runtime::detail::enumValueType(values.view(), type);
 }
 
@@ -246,11 +246,11 @@ RuntimeValue resolveStored(const TypedDataService& service,
                            const std::string& path, bool strict,
                            bool evaluateAnyExpressions,
                            std::optional<RuntimeValue>* recordFields) {
-    validateEnumSchemas(type);
     if (type.kind == TypeSchema::Kind::Enum) {
         return resolveStored(service, value, enumValueType(type), environment,
                              declaringModule, path, strict, false);
     }
+    validateEnumSchemas(type);
     if (value.isNil()) {
         if (strict && type.kind == TypeSchema::Kind::Union) {
             throw std::invalid_argument(
@@ -356,10 +356,11 @@ RuntimeValue resolveStored(const TypedDataService& service,
         if (strict && resolved.getIf<std::string>() == nullptr) {
             valueTypeError(path, type);
         }
+        if (strict || type.name == "file") {
+            return resolved;
+        }
         const RuntimeValue scalarType(type.name);
-        return type.name == "file"
-                   ? resolved
-                   : service.coerceStandardValue(resolved, scalarType);
+        return service.coerceStandardValue(resolved, scalarType);
     }
     if (type.module.empty() && (type.name == "int" || type.name == "float" ||
                                 type.name == "bool" || type.name == "nil")) {
@@ -530,14 +531,14 @@ RuntimeValue TypedDataService::resolveTypedDataValue(
     const RuntimeValue& value, const RuntimeValue& valueType,
     const RuntimeValue::Map& environment, const std::string& declaringModule,
     bool evaluateAnyExpressions) const {
-    return resolveTypedDataValue(value, compileType(valueType), environment,
+    return resolveTypedDataValue(value, parseSchema(valueType), environment,
                                  declaringModule, evaluateAnyExpressions);
 }
 
 RuntimeValue TypedDataService::resolveRuntimeTypedValue(
     const RuntimeValue& value, const RuntimeValue& valueType,
     const std::string& declaringModule) const {
-    return resolveRuntimeTypedValue(value, compileType(valueType),
+    return resolveRuntimeTypedValue(value, parseSchema(valueType),
                                     declaringModule);
 }
 
@@ -552,7 +553,9 @@ RuntimeValue TypedDataService::resolveTypedDataValue(
 RuntimeValue TypedDataService::resolveRuntimeTypedValue(
     const RuntimeValue& value, const TypeSchema& schema,
     const std::string& declaringModule) const {
-    validateEnumSchemas(schema);
+    if (schema.kind != TypeSchema::Kind::Enum || value.isNil()) {
+        validateEnumSchemas(schema);
+    }
     if ((!value.isNil() || schema.kind == TypeSchema::Kind::Union) &&
         !matchesRuntime(value, schema, declaringModule)) {
         valueTypeError("runtime value", schema);

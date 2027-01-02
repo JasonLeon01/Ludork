@@ -148,22 +148,16 @@ RuntimeValue cloneAttrValue(const RuntimeValue& parentClass,
 
 ClassRuntimeState::ClassRecord::InstanceAttributePlan compileAttributePlan(
     const std::string& name, const RuntimeValue& value,
-    const RuntimeValue& parentClass, const RuntimeValue& fieldMetadata,
-    const RuntimeValue& targetType, bool copyOnly) {
+    const RuntimeValue& parentClass, const RuntimeValue& fieldMetadata) {
     ClassRuntimeState::ClassRecord::InstanceAttributePlan plan{
         name, value, std::nullopt, {}};
-    if (copyOnly) {
-        return plan;
-    }
     RuntimeValue type;
     if (isTable(fieldMetadata)) {
         type = snapshot(rawGet(intern(fieldMetadata), "type"));
         plan.declaringModule =
             declaringModule(rawGet(intern(fieldMetadata), "module"));
     } else {
-        type = targetType.isNil()
-                   ? typedDataService().resolveAttrValueType(parentClass, name)
-                   : snapshot(targetType);
+        type = typedDataService().resolveAttrValueType(parentClass, name);
     }
     const std::string* typeName = type.getIf<std::string>();
     if (!type.isNil() && (typeName == nullptr || *typeName != "any")) {

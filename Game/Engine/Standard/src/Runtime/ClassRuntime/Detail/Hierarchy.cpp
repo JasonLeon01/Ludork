@@ -13,8 +13,10 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <climits>
 #include <cstddef>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace ludork::standard::class_runtime::detail {
@@ -238,12 +240,59 @@ void pushClassLookupMro(lua_State* state, int classIndex) {
         .push(state);
 }
 
+// Keep the same linearisation on the stack for an entire constructor batch.
+void pushOverrideBases(lua_State* state, int mro, bool scriptOnly) {
+    mro = lua_absindex(state, mro);
+    const auto count = lua_rawlen(state, mro);
+    if (count > INT_MAX - 32) {
+        luaL_error(state, "Class hierarchy is too large");
+    }
+    luaL_checkstack(state, static_cast<int>(count) + 24,
+                    "Class hierarchy stack cannot grow");
+    for (lua_Integer i = 1; i <= static_cast<lua_Integer>(count); ++i) {
+        if (lua_rawgeti(state, mro, i) != LUA_TTABLE ||
+            (scriptOnly && !isClass(state, -1))) {
+            lua_pop(state, 1);
+        }
+    }
+}
+
+// Only a value supplied by a lower-priority base can be masked by an
+// explicit nil. Unimplemented callbacks and unset defaults need no lookup
+// in the explicit-nil registry.
+int pushClassOverride(lua_State* state, int firstBase, int lastBase, int key) {
+    key = lua_absindex(state, key);
+    for (int base = firstBase; base <= lastBase; ++base) {
+        lua_pushvalue(state, key);
+        const int kind = lua_rawget(state, base);
+        if (kind == LUA_TNIL) {
+            lua_pop(state, 1);
+            continue;
+        }
+        for (int prior = firstBase; prior < base; ++prior) {
+            if (hasExplicitNilField(state, prior, key)) {
+                lua_pop(state, 1);
+                lua_pushnil(state);
+                return LUA_TNIL;
+            }
+        }
+        return kind;
+    }
+    lua_pushnil(state);
+    return LUA_TNIL;
+}
+
 void pushScriptMember(lua_State* state, int classIndex, int keyIndex) {
     pushScriptLookup(state, classIndex, keyIndex, "scriptMembers", false);
 }
 
 void pushClassGetter(lua_State* state, int classIndex, int keyIndex) {
     pushScriptLookup(state, classIndex, keyIndex, protocol::CLASS_GETTERS_FIELD,
+                     true);
+}
+
+void pushClassSetter(lua_State* state, int classIndex, int keyIndex) {
+    pushScriptLookup(state, classIndex, keyIndex, protocol::CLASS_SETTERS_FIELD,
                      true);
 }
 
@@ -340,14 +389,20 @@ std::vector<lua_glue::Table> createMro(const lua_glue::Table& type,
                                        const lua_glue::Table& bases,
                                        MroKind kind) {
     lua_glue::StateView lua(type.lua_state());
+    auto direct = tableList(bases);
     std::vector<std::vector<lua_glue::Table>> sequences;
-    for (const lua_glue::Table& base : tableList(bases)) {
+    for (const lua_glue::Table& base : direct) {
         const lua_glue::Table mro = kind == MroKind::Runtime
                                         ? getMro(lua, base)
                                         : getNativeMro(lua, base);
+        if (direct.size() == 1) {
+            auto result = tableList(mro);
+            result.insert(result.begin(), type);
+            return result;
+        }
         sequences.push_back(tableList(mro));
     }
-    sequences.push_back(tableList(bases));
+    sequences.push_back(std::move(direct));
     std::vector<std::size_t> positions(sequences.size(), 0);
     std::vector<lua_glue::Table> result{type};
     while (true) {
@@ -481,25 +536,6 @@ lua_glue::Object findScriptMember(lua_glue::StateView lua,
                                   const lua_glue::Table& classTable,
                                   const lua_glue::Object& key, bool* found) {
     return findLookup(lua, classTable, key, "scriptMembers", false, found);
-}
-
-lua_glue::Object findClassOverride(lua_glue::StateView lua,
-                                   const lua_glue::Table& classTable,
-                                   const lua_glue::Object& key) {
-    const lua_glue::Table mro = getMro(lua, classTable);
-    for (std::size_t index = 1; index <= mro.size(); ++index) {
-        const lua_glue::Object rawType = mro.raw_get<lua_glue::Object>(index);
-        if (!rawType.is<lua_glue::Table>()) {
-            continue;
-        }
-        const lua_glue::Object value =
-            rawType.as<lua_glue::Table>().raw_get<lua_glue::Object>(key);
-        if ((value.valid() && value.get_type() != lua_glue::Type::Nil) ||
-            hasExplicitNilField(lua, rawType, key)) {
-            return value;
-        }
-    }
-    return nilObject(lua);
 }
 
 bool derivesFrom(lua_glue::StateView lua, const lua_glue::Table& classTable,

@@ -356,6 +356,67 @@ lua_glue::Table runtimeClassTypeDescriptor(
     return descriptor;
 }
 
+namespace {
+
+// An inherited descriptor may declare many fields. Build them in one
+// protected call without retaining registry references for each entry.
+int appendAttributeMetadata(lua_State* state) {
+    luaL_checkstack(state, 12, "Attribute metadata stack cannot grow");
+    constexpr int result = 1, source = 2;
+    lua_pushliteral(state, "metadata");
+    if (lua_rawget(state, source) != LUA_TTABLE) {
+        return 0;
+    }
+    const int metadata = lua_gettop(state);
+    lua_pushliteral(state, "attrs");
+    if (lua_rawget(state, metadata) != LUA_TTABLE) {
+        return 0;
+    }
+    const int attrs = lua_gettop(state);
+    lua_pushliteral(state, "module");
+    lua_rawget(state, source);
+    const int module = lua_gettop(state);
+    const auto count = static_cast<lua_Integer>(lua_rawlen(state, attrs));
+    for (lua_Integer i = 1; i <= count; ++i) {
+        lua_settop(state, module);
+        if (lua_rawgeti(state, attrs, i) != LUA_TSTRING) {
+            continue;
+        }
+        const int name = lua_gettop(state);
+        lua_pushvalue(state, name);
+        if (lua_rawget(state, metadata) != LUA_TTABLE) {
+            continue;
+        }
+        const int member = lua_gettop(state);
+        lua_pushliteral(state, "type");
+        if (lua_rawget(state, member) == LUA_TNIL) {
+            continue;
+        }
+        const int type = lua_gettop(state);
+        lua_pushvalue(state, name);
+        lua_createtable(state, 0, 3);
+        const int descriptor = lua_gettop(state);
+        lua_pushvalue(state, type);
+        lua_setfield(state, descriptor, "type");
+        lua_pushliteral(state, "module");
+        if (lua_rawget(state, member) != LUA_TSTRING) {
+            lua_pop(state, 1);
+            lua_pushvalue(state, module);
+        }
+        if (lua_type(state, -1) == LUA_TSTRING) {
+            lua_setfield(state, descriptor, "module");
+        } else {
+            lua_pop(state, 1);
+        }
+        lua_pushvalue(state, member);
+        lua_setfield(state, descriptor, "metadata");
+        lua_rawset(state, result);
+    }
+    return 0;
+}
+
+}  // namespace
+
 lua_glue::Table collectRuntimeAttrMetadata(lua_glue::StateView lua,
                                            const lua_glue::Table& owner) {
     lua_glue::Table cache = registryTable(lua, ATTR_METADATA_CACHE_KEY, "k");
@@ -368,52 +429,19 @@ lua_glue::Table collectRuntimeAttrMetadata(lua_glue::StateView lua,
     lua_glue::Table result = lua.create_table();
     const std::vector<lua_glue::Table> mro = runtimeClassMro(lua, owner);
     for (auto current = mro.rbegin(); current != mro.rend(); ++current) {
-        const lua_glue::Table classDescriptor =
+        const lua_glue::Table descriptor =
             runtimeClassTypeDescriptor(lua, *current);
-        const lua_glue::Object rawMetadata =
-            classDescriptor.raw_get<lua_glue::Object>("metadata");
-        if (!rawMetadata.is<lua_glue::Table>()) {
-            continue;
+        lua_State* state = lua.lua_state();
+        lua_glue::detail::AccessScope execution(state);
+        if (!execution.active() || !lua_checkstack(state, 5)) {
+            throw std::runtime_error(
+                "Attribute metadata requires an active Lua stack");
         }
-        const lua_glue::Table metadata = rawMetadata.as<lua_glue::Table>();
-        const lua_glue::Object rawAttrs =
-            metadata.raw_get<lua_glue::Object>("attrs");
-        if (!rawAttrs.is<lua_glue::Table>()) {
-            continue;
-        }
-        const lua_glue::Object module =
-            classDescriptor.raw_get<lua_glue::Object>("module");
-        const lua_glue::Table attrs = rawAttrs.as<lua_glue::Table>();
-        for (std::size_t index = 1; index <= attrs.size(); ++index) {
-            const lua_glue::Object rawName =
-                attrs.raw_get<lua_glue::Object>(index);
-            if (!rawName.is<std::string>()) {
-                continue;
-            }
-            const std::string name = rawName.as<std::string>();
-            const lua_glue::Object rawMember =
-                metadata.raw_get<lua_glue::Object>(name);
-            if (!rawMember.is<lua_glue::Table>()) {
-                continue;
-            }
-            const lua_glue::Table member = rawMember.as<lua_glue::Table>();
-            const lua_glue::Object type =
-                member.raw_get<lua_glue::Object>("type");
-            if (type.get_type() == lua_glue::Type::Nil) {
-                continue;
-            }
-            lua_glue::Table descriptor = lua.create_table();
-            descriptor.raw_set("type", type);
-            const lua_glue::Object declaredModule =
-                member.raw_get<lua_glue::Object>("module");
-            if (declaredModule.is<std::string>()) {
-                descriptor.raw_set("module", declaredModule);
-            } else if (module.is<std::string>()) {
-                descriptor.raw_set("module", module);
-            }
-            descriptor.raw_set("metadata", member);
-            result.raw_set(name, descriptor);
-        }
+        const lua_glue::StackGuard stack(state);
+        lua_pushcfunction(state, appendAttributeMetadata);
+        result.push(state);
+        descriptor.push(state);
+        lua_glue::ProtectedStackCall(state, 2, 0);
     }
     for (auto current = mro.rbegin(); current != mro.rend(); ++current) {
         const lua_glue::Object rawTypes =

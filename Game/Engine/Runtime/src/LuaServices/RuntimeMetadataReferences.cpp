@@ -1,6 +1,9 @@
 #include "RuntimeMetadataReferences.hpp"
 
 #include "RuntimeBindingTraits.hpp"
+#include "RuntimeReferenceConversion.hpp"
+#include <Runtime/Detail/RuntimeServices.hpp>
+#include <Runtime/RuntimeReference.hpp>
 #include "RuntimeServiceInternals.hpp"
 #include "Metadata/ConfigVarReferences.hpp"
 
@@ -9,6 +12,14 @@
 #include <LuaGlue/LuaGlue.hpp>
 
 namespace ludork::runtime::detail {
+
+RuntimeHandle classAttributeReferences(const RuntimeValue& owner) {
+    RuntimeScope runtime;
+    lua_glue::StateView lua(runtime.state());
+    const auto type = binding::writeLuaValue(lua, owner).as<lua_glue::Table>();
+    const auto metadata = collectRuntimeAttrMetadata(lua, type);
+    return reference::intern(readRuntimeReference(metadata));
+}
 
 RuntimeValue::Map classConfigReferences(const RuntimeValue& owner) {
     RuntimeScope runtime;

@@ -1,10 +1,13 @@
 #include <Runtime/RuntimeReflection.hpp>
 
 #include "LuaServices/RuntimeBindingTraits.hpp"
+#include "LuaServices/RuntimeReferenceConversion.hpp"
 #include "Runtime/RuntimeSession.hpp"
 #include <Runtime/Detail/RuntimeServices.hpp>
 
 #include <ClassServices.hpp>
+#include <ClassRuntimeProtocol.hpp>
+#include <LudorkRuntimeBinding/NativeObjectCodec.hpp>
 #include <LuaInvocation.hpp>
 #include <LudorkRuntimeBinding/DynamicValueCodec.hpp>
 
@@ -23,6 +26,38 @@ namespace {
 lua_glue::Object writeValue(lua_glue::StateView lua,
                             const RuntimeValue& value) {
     return ludork::runtime::binding::writeLuaValue(lua, value);
+}
+
+// Composite objects own their field and monitor handling in __newindex.
+// Keep their numeric access on the VM stack. Other targets still require
+// normal conversion and explicit-nil bookkeeping.
+bool pushCompositeOwner(lua_State* state, const RuntimeValue& value) {
+    const auto* object = value.getIf<RuntimeValue::Object>();
+    if (!object || !*object) {
+        return false;
+    }
+    lua_pushcfunction(state, [](lua_State* inner) {
+        const int owners =
+            ludork::runtime::binding::pushNativePointerOwnerTable(
+                lua_glue::StateView(inner));
+        if (!ludork::runtime::binding::pushNativePointerOwnerFromTable(
+                inner, owners, lua_touserdata(inner, 1)) ||
+            lua_type(inner, -1) != LUA_TUSERDATA ||
+            !lua_getmetatable(inner, -1)) {
+            return 0;
+        }
+        lua_pushstring(
+            inner,
+            ludork::standard::class_runtime::protocol::COMPOSITE_MARKER_FIELD);
+        lua_rawget(inner, -2);
+        if (!lua_toboolean(inner, -1)) {
+            return 0;
+        }
+        lua_pop(inner, 2);
+        return 1;
+    });
+    lua_pushlightuserdata(state, object->get());
+    return lua_glue::ProtectedStackCall(state, 1, LUA_MULTRET) == 1;
 }
 
 RuntimeValue readValue(const lua_glue::Object& value) {
@@ -221,27 +256,52 @@ void RuntimeReflectionFacade::setTyped(const RuntimeHandle& value,
 }
 
 RuntimeNumber RuntimeReflectionFacade::getNumber(
-    const RuntimeHandle& value, const std::string& name) const {
+    const RuntimeValue& value, const std::string& name) const {
     ludork::runtime::RuntimeScope runtime;
-    lua_glue::StateView lua(runtime.state());
-    const lua_glue::Object member = ludork::runtime::detail::runtimeIndex(
-        lua, writeValue(lua, value), lua_glue::MakeObject(lua, name), false);
-    const lua_glue::PushGuard pushed(member);
     lua_State* state = runtime.state();
-    if (lua_type(state, pushed.index()) != LUA_TNUMBER) {
+    const lua_glue::StackGuard stack(state);
+    ludork::standard::ensureLuaStack(state, 5, "numeric attribute lookup");
+    lua_pushcfunction(state, [](lua_State* inner) {
+        lua_gettable(inner, 1);
+        return 1;
+    });
+    if (!pushCompositeOwner(state, value)) {
+        writeValue(lua_glue::StateView(state), value).push(state);
+    }
+    lua_glue::Push(state, name);
+    lua_glue::ProtectedStackCall(state, 2, 1);
+    if (lua_type(state, -1) != LUA_TNUMBER) {
         throw std::logic_error("Numeric attribute has an incompatible value: " +
                                name);
     }
-    if (lua_isinteger(state, pushed.index())) {
-        return static_cast<std::int64_t>(lua_tointeger(state, pushed.index()));
+    if (lua_isinteger(state, -1)) {
+        return static_cast<std::int64_t>(lua_tointeger(state, -1));
     }
-    return static_cast<double>(lua_tonumber(state, pushed.index()));
+    return static_cast<double>(lua_tonumber(state, -1));
 }
 
-void RuntimeReflectionFacade::setNumber(const RuntimeHandle& value,
+void RuntimeReflectionFacade::setNumber(const RuntimeValue& value,
                                         const std::string& name,
                                         const RuntimeNumber& member) const {
     ludork::runtime::RuntimeScope runtime;
+    lua_State* state = runtime.state();
+    const lua_glue::StackGuard stack(state);
+    ludork::standard::ensureLuaStack(state, 5, "numeric attribute assignment");
+    if (pushCompositeOwner(state, value)) {
+        lua_pushcfunction(state, [](lua_State* inner) {
+            lua_settable(inner, 1);
+            return 0;
+        });
+        lua_insert(state, -2);
+        lua_glue::Push(state, name);
+        std::visit(
+            [state](auto number) {
+                lua_glue::Push(state, number);
+            },
+            member);
+        lua_glue::ProtectedStackCall(state, 3, 0);
+        return;
+    }
     lua_glue::StateView lua(runtime.state());
     const lua_glue::Object rawMember = std::visit(
         [lua](auto number) {
@@ -341,6 +401,9 @@ RuntimeValue::Array RuntimeReflectionFacade::invoke(
 
 RuntimeValue RuntimeReflectionFacade::clone(const RuntimeValue& value) const {
     ludork::runtime::RuntimeScope runtime;
+    if (ludork::runtime::detail::isScalarData(value)) {
+        return value;
+    }
     lua_glue::StateView lua = lua_glue::StateView(runtime.state());
     return readValue(
         ludork::standard::class_runtime::deepCopy(lua, writeValue(lua, value)));

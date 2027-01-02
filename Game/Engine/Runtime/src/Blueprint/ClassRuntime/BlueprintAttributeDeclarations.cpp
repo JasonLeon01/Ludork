@@ -1,6 +1,7 @@
 #include "BlueprintAttributeDeclarations.hpp"
 
 #include "ClassRuntimeInternal.hpp"
+#include "LuaServices/RuntimeMetadataReferences.hpp"
 #include "Metadata/EnumSchema.hpp"
 #include <Runtime/RuntimeReference.hpp>
 #include <Runtime/TypedDataService.hpp>
@@ -9,6 +10,8 @@
 #include <algorithm>
 #include <stdexcept>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace ludork::runtime::class_runtime_detail {
 
@@ -20,18 +23,33 @@ namespace {
                                 "': " + message);
 }
 
-void requireObject(const RuntimeValue& value, const std::string& classPath,
-                   const std::string& name) {
-    const RuntimeValue snapshot = reference::snapshot(value);
-    if (!reference::isTable(value) || snapshot.view().array().has_value()) {
+bool isArray(const RuntimeValue& value) {
+    const auto snapshot = reference::snapshot(value);
+    return snapshot.view().array().has_value();
+}
+
+reference::Entries requireObject(const RuntimeValue& value,
+                                 const std::string& classPath,
+                                 const std::string& name) {
+    if (!reference::isTable(value)) {
         invalid(classPath, name + " must be an object");
     }
-    for (const auto& [key, item] :
-         reference::entries(reference::intern(value))) {
-        if (!reference::is<std::string>(key)) {
+    auto entries = reference::entries(reference::intern(value));
+    bool hasLength = false;
+    for (const auto& [key, item] : entries) {
+        const auto* field = key.getIf<std::string>();
+        if (!field) {
+            if (isArray(value)) {
+                invalid(classPath, name + " must be an object");
+            }
             invalid(classPath, name + " must use string keys");
         }
+        hasLength = hasLength || *field == "n";
     }
+    if ((entries.empty() || hasLength) && isArray(value)) {
+        invalid(classPath, name + " must be an object");
+    }
+    return entries;
 }
 
 bool identifier(const std::string& name) {
@@ -171,24 +189,28 @@ BlueprintAttributeDeclarations resolveBlueprintAttributeDeclarations(
     return result;
 }
 
-void resolveBlueprintAttributes(const RuntimeValue& parentClass,
-                                const RuntimeValue& attributes,
-                                const RuntimeHandle& metadata,
-                                const std::string& classPath) {
-    requireObject(attributes, classPath, "attrs");
-    for (const auto& [key, value] :
-         reference::entries(reference::intern(attributes))) {
-        const std::string name = reference::as<std::string>(key);
-        if (!reference::rawGet(metadata, name).isNil()) {
-            continue;
+std::vector<BlueprintAttribute> resolveBlueprintAttributes(
+    const RuntimeValue& parentClass, const RuntimeValue& attributes,
+    const RuntimeHandle& metadata, const std::string& classPath) {
+    auto entries = requireObject(attributes, classPath, "attrs");
+    RuntimeHandle inherited;
+    std::vector<BlueprintAttribute> fields;
+    fields.reserve(entries.size());
+    for (auto& [key, value] : entries) {
+        auto field = reference::rawGet(metadata, key);
+        const auto& name = *key.getIf<std::string>();
+        if (field.isNil()) {
+            if (inherited.isNil()) {
+                inherited = detail::classAttributeReferences(parentClass);
+            }
+            field = reference::rawGet(inherited, key);
+            if (!reference::isTable(field)) {
+                invalid(classPath, "undeclared attribute '" + name + "'");
+            }
         }
-        const auto field =
-            typedDataService().resolveAttrMetadata(parentClass, name);
-        if (!reference::isTable(field)) {
-            invalid(classPath, "undeclared attribute '" + name + "'");
-        }
-        reference::rawSet(metadata, name, field);
+        fields.push_back({std::move(key), std::move(value), std::move(field)});
     }
+    return fields;
 }
 
 }  // namespace ludork::runtime::class_runtime_detail

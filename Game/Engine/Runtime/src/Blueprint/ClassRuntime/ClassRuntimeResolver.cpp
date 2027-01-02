@@ -324,14 +324,13 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
         references = configReferences(parentClass);
 
     RuntimeHandle definition = table();
-    RuntimeHandle instanceAttrs = table();
-    RuntimeHandle copyAttrs = table();
-    RuntimeHandle nilAttrs = table();
+    RuntimeHandle instanceAttrs;
     RuntimeValue rawMixin = RuntimeValue();
     std::string normalizedScriptPath;
     if (scriptMixin && !localScriptPath.empty()) {
         normalizedScriptPath = normalizeScriptMixinPath(localScriptPath);
         RuntimeValue mixin = loadScriptMixin(classPath, normalizedScriptPath);
+        instanceAttrs = table();
         mergeScriptMixin(parentClassTable, mixin, definition, instanceAttrs,
                          classPath, normalizedScriptPath);
         rawMixin = mixin;
@@ -342,41 +341,43 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
             normalizedScriptPath, classPath);
     const RuntimeHandle attrMetadata = declarations.metadata;
     applyConfigValues(parentClass, classAttrs, references);
-    resolveBlueprintAttributes(parentClass, classAttrs, attrMetadata,
-                               classPath);
+    const auto attributes = resolveBlueprintAttributes(parentClass, classAttrs,
+                                                       attrMetadata, classPath);
     rawSet(definition, "__types", declarations.localTypes);
     rawSet(definition,
            ludork::standard::class_runtime::protocol::RUNTIME_METADATA_FIELD,
            declarations.localMetadata);
-    for (const auto& entry :
-         entries(ludork::runtime::reference::intern(classAttrs))) {
-        const RuntimeValue mixinMember = rawGet(definition, entry.first);
-        if (kind(mixinMember) == "function") {
-            throw std::runtime_error(
-                "Blueprint attr cannot replace Mixin method '" +
-                as<std::string>(entry.first) + "': " + classPath);
+    auto record = std::make_shared<ClassRuntimeState::ClassRecord>();
+    // Resolved Blueprint values need a private default, not another pass
+    // through a Lua table. Only untouched Mixin fields need a schema plan.
+    record->attributes.reserve(attributes.size());
+    for (const auto& entry : attributes) {
+        const auto& name = *entry.key.getIf<std::string>();
+        if (!instanceAttrs.isNil()) {
+            if (isFunction(rawGet(definition, entry.key))) {
+                throw std::runtime_error(
+                    "Blueprint attr cannot replace Mixin method '" + name +
+                    "': " + classPath);
+            }
+            rawSet(instanceAttrs, entry.key, RuntimeValue());
         }
-        const RuntimeValue rawFieldMetadata = rawGet(
-            ludork::runtime::reference::intern(attrMetadata), entry.first);
         RuntimeValue resolvedValue;
         try {
             resolvedValue =
-                cloneAttrValue(parentClass, entry.first, snapshot(entry.second),
-                               rawFieldMetadata, RuntimeValue());
+                cloneAttrValue(parentClass, entry.key, snapshot(entry.value),
+                               entry.descriptor, RuntimeValue());
         } catch (const std::exception& error) {
-            throw std::invalid_argument(
-                "Invalid Blueprint '" + classPath + "': attrs." +
-                as<std::string>(entry.first) + ": " + error.what());
+            throw std::invalid_argument("Invalid Blueprint '" + classPath +
+                                        "': attrs." + name + ": " +
+                                        error.what());
         }
-        if (resolvedValue.isNil() && is<std::string>(entry.first)) {
-            const std::string name = as<std::string>(entry.first);
+        if (resolvedValue.isNil()) {
             runtimeReflection().setTyped(definition, name, resolvedValue);
-            rawSet(nilAttrs, name, true);
         } else {
-            rawSet(definition, entry.first, resolvedValue);
+            rawSet(definition, entry.key, resolvedValue);
         }
-        rawSet(instanceAttrs, entry.first, deepCopy(resolvedValue));
-        rawSet(copyAttrs, entry.first, true);
+        record->attributes.push_back(
+            {name, deepCopy(resolvedValue), std::nullopt, {}});
     }
 
     if (!scriptMixin) {
@@ -414,7 +415,6 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
     RuntimeValue generatedClass = finalizeClass(definition, bases);
     targetClass = generatedClass;
 
-    auto record = std::make_shared<ClassRuntimeState::ClassRecord>();
     record->classType = intern(generatedClass);
     record->definition = definitionData;
     record->parentClass = intern(parentClass);
@@ -428,18 +428,11 @@ std::tuple<RuntimeValue, RuntimeValue> resolveClass(
         throw std::invalid_argument("Invalid Blueprint '" + classPath +
                                     "': " + error.what());
     }
-    for (const auto& [key, value] : entries(instanceAttrs)) {
-        if (is<std::string>(key)) {
+    if (!instanceAttrs.isNil()) {
+        for (const auto& [key, value] : entries(instanceAttrs)) {
             record->attributes.push_back(
                 compileAttributePlan(as<std::string>(key), value, parentClass,
-                                     rawGet(attrMetadata, key), RuntimeValue(),
-                                     boolean(rawGet(copyAttrs, key))));
-        }
-    }
-    for (const auto& [key, value] : entries(nilAttrs)) {
-        if (is<std::string>(key)) {
-            record->attributes.push_back(
-                {as<std::string>(key), RuntimeValue(), std::nullopt, {}});
+                                     rawGet(attrMetadata, key)));
         }
     }
     record->scriptTable = rawMixin;

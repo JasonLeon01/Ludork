@@ -1,10 +1,8 @@
 #include <LuaError.hpp>
 #include "Native/NativeRuntime.hpp"
 
-#include "Detail/Hierarchy.hpp"
 #include "Detail/LuaSupport.hpp"
 #include "Detail/RuntimeState.hpp"
-#include "Detail/TypeQueries.hpp"
 
 #include <ClassRuntimeProtocol.hpp>
 #include <LuaGlue/LuaGlue.hpp>
@@ -15,24 +13,53 @@ extern "C" {
 }
 
 #include <cstddef>
+#include <stdexcept>
+#include <string_view>
 
 namespace ludork::standard::class_runtime::detail {
+
+// Leave the actual type descriptor on the stack only on success. The
+// predicate must accept the object and return a boolean, including for bases.
+bool pushAcceptedNativeTypeInfo(lua_State* state, int nativeType, int value) {
+    const int top = lua_gettop(state);
+    value = lua_absindex(state, value);
+    if (!lua_getmetatable(state, nativeType)) {
+        return false;
+    }
+    lua_pushstring(state, protocol::CLASS_TYPE_FIELD);
+    if (lua_rawget(state, -2) == LUA_TTABLE) {
+        lua_pushliteral(state, "is");
+        if (lua_rawget(state, -2) == LUA_TFUNCTION) {
+            lua_pushvalue(state, value);
+            if (lua_pcall(state, 1, 1, 0) == LUA_OK &&
+                lua_isboolean(state, -1) && lua_toboolean(state, -1)) {
+                lua_pop(state, 1);
+                lua_remove(state, -2);
+                return true;
+            }
+        }
+    }
+    lua_settop(state, top);
+    return false;
+}
 
 bool nativeTypeAccepts(lua_glue::StateView lua,
                        const lua_glue::Table& nativeType,
                        const lua_glue::Object& value) {
-    const lua_glue::Object rawTypeInfo = typeInfoOf(lua, nativeType);
-    if (!rawTypeInfo.is<lua_glue::Table>()) {
-        return false;
+    lua_State* state = lua.lua_state();
+    lua_glue::detail::AccessScope execution(state);
+    if (!execution.active() || !lua_checkstack(state, 4)) {
+        throw std::runtime_error("Native type check stack unavailable");
     }
-    const lua_glue::Object rawIs =
-        rawTypeInfo.as<lua_glue::Table>().raw_get<lua_glue::Object>("is");
-    if (!rawIs.is<lua_glue::Function>()) {
-        return false;
-    }
-    lua_glue::CallResult result = rawIs.as<lua_glue::Function>()(value);
-    return result.valid() && result.get_type() == lua_glue::Type::Boolean &&
-           result.get<bool>();
+    const lua_glue::StackGuard stack(state);
+    lua_pushcfunction(state, [](lua_State* inner) {
+        luaL_checkstack(inner, 4, "Native type check stack cannot grow");
+        return pushAcceptedNativeTypeInfo(inner, 1, 2) ? 1 : 0;
+    });
+    nativeType.push(state);
+    value.push(state);
+    lua_glue::ProtectedStackCall(state, 2, 1);
+    return lua_istable(state, -1);
 }
 
 void registerMethodOwner(lua_glue::StateView lua,
@@ -46,22 +73,25 @@ void registerMethodOwner(lua_glue::StateView lua,
 
 namespace {
 
-void* nativePointer(lua_State* state, int index) {
+void* nativePointer(lua_State* state, int index,
+                    std::string_view typeKey = {}) {
     const int absoluteIndex = lua_absindex(state, index);
     if (lua_type(state, absoluteIndex) != LUA_TUSERDATA ||
         lua_getmetatable(state, absoluteIndex) == 0) {
         return nullptr;
     }
-    lua_getfield(state, -1, protocol::COMPOSITE_MARKER_FIELD);
+    lua_pushstring(state, protocol::COMPOSITE_MARKER_FIELD);
+    lua_rawget(state, -2);
     const bool composite = lua_toboolean(state, -1) != 0;
     lua_pop(state, 1);
-    lua_getfield(state, -1, protocol::CLASS_TYPE_FIELD);
+    lua_pushstring(state, protocol::CLASS_TYPE_FIELD);
+    lua_rawget(state, -2);
     const bool native = lua_istable(state, -1);
     lua_pop(state, 2);
     if (composite || !native) {
         return nullptr;
     }
-    return lua_glue::NativePointer(state, absoluteIndex);
+    return lua_glue::NativePointer(state, absoluteIndex, typeKey);
 }
 
 bool pushCompositeNatives(lua_State* state, int index) {
@@ -70,7 +100,8 @@ bool pushCompositeNatives(lua_State* state, int index) {
         lua_getmetatable(state, absoluteIndex) == 0) {
         return false;
     }
-    lua_getfield(state, -1, protocol::COMPOSITE_MARKER_FIELD);
+    lua_pushstring(state, protocol::COMPOSITE_MARKER_FIELD);
+    lua_rawget(state, -2);
     const bool composite = lua_toboolean(state, -1) != 0;
     lua_pop(state, 2);
     if (!composite) {
@@ -80,7 +111,8 @@ bool pushCompositeNatives(lua_State* state, int index) {
         lua_pop(state, 1);
         return false;
     }
-    lua_getfield(state, -1, protocol::NATIVE_OBJECTS_FIELD);
+    lua_pushstring(state, protocol::NATIVE_OBJECTS_FIELD);
+    lua_rawget(state, -2);
     lua_remove(state, -2);
     if (!lua_istable(state, -1)) {
         lua_pop(state, 1);
@@ -92,16 +124,14 @@ bool pushCompositeNatives(lua_State* state, int index) {
 void* resolveCompositePointer(lua_State* state, int index,
                               std::string_view typeKey) {
     lua_glue::StackGuard stack(state);
-    if (!pushCompositeNatives(state, index)) {
+    if (!lua_checkstack(state, 6) || !pushCompositeNatives(state, index)) {
         return nullptr;
     }
     const int natives = lua_absindex(state, -1);
     lua_pushnil(state);
     while (lua_next(state, natives) != 0) {
-        if (lua_glue::NativeTypeTable(state, -1).valid()) {
-            if (void* pointer = lua_glue::NativePointer(state, -1, typeKey)) {
-                return pointer;
-            }
+        if (void* pointer = nativePointer(state, -1, typeKey)) {
+            return pointer;
         }
         lua_pop(state, 1);
     }
@@ -111,14 +141,13 @@ void* resolveCompositePointer(lua_State* state, int index,
 std::shared_ptr<void> resolveCompositeOwner(lua_State* state, int index,
                                             std::string_view typeKey) {
     lua_glue::StackGuard stack(state);
-    if (!pushCompositeNatives(state, index)) {
+    if (!lua_checkstack(state, 6) || !pushCompositeNatives(state, index)) {
         return {};
     }
     const int natives = lua_absindex(state, -1);
     lua_pushnil(state);
     while (lua_next(state, natives) != 0) {
-        if (lua_glue::NativeTypeTable(state, -1).valid() &&
-            lua_glue::NativePointer(state, -1, typeKey) != nullptr) {
+        if (nativePointer(state, -1, typeKey) != nullptr) {
             return lua_glue::NativeSharedOwner(state, -1, typeKey);
         }
         lua_pop(state, 1);
@@ -219,36 +248,36 @@ void unregisterNativePointerOwner(lua_glue::StateView lua,
 }
 
 bool pushNativeOwner(lua_State* state, int nativeIndex) {
-    const int absoluteNativeIndex = lua_absindex(state, nativeIndex);
-    lua_glue::StateView lua(state);
-    registryTable(lua, NATIVE_OWNERS_KEY, "kv").push(lua.lua_state());
-    const int ownersIndex = lua_absindex(state, -1);
-    lua_pushvalue(state, absoluteNativeIndex);
-    lua_rawget(state, ownersIndex);
-    if (!lua_isnil(state, -1)) {
-        lua_remove(state, ownersIndex);
+    nativeIndex = lua_absindex(state, nativeIndex);
+    const auto lookup = [state](const char* name) {
+        lua_pushstring(state, name);
+        if (lua_rawget(state, LUA_REGISTRYINDEX) == LUA_TTABLE) {
+            lua_insert(state, -2);
+            if (lua_rawget(state, -2) != LUA_TNIL) {
+                lua_remove(state, -2);
+                return true;
+            }
+        }
+        lua_pop(state, 2);
+        return false;
+    };
+    lua_pushvalue(state, nativeIndex);
+    if (lookup(NATIVE_OWNERS_KEY)) {
         return true;
     }
-    lua_pop(state, 2);
-    void* pointer = nativePointer(state, absoluteNativeIndex);
+    void* pointer = nativePointer(state, nativeIndex);
     if (pointer == nullptr) {
         return false;
     }
-    registryTable(lua, protocol::NATIVE_POINTER_OWNERS_REGISTRY_KEY, "v")
-        .push(lua.lua_state());
-    const int pointerOwnersIndex = lua_absindex(state, -1);
     lua_pushlightuserdata(state, pointer);
-    lua_rawget(state, pointerOwnersIndex);
-    if (!lua_isnil(state, -1)) {
-        lua_remove(state, pointerOwnersIndex);
-        return true;
-    }
-    lua_pop(state, 2);
-    return false;
+    return lookup(protocol::NATIVE_POINTER_OWNERS_REGISTRY_KEY);
 }
 
 void restoreNativeOwners(lua_State* state) {
     const int resultCount = lua_gettop(state);
+    if (resultCount != 0) {
+        luaL_checkstack(state, 5, "Native result stack cannot grow");
+    }
     for (int index = 1; index <= resultCount; ++index) {
         const int absoluteIndex = lua_absindex(state, index);
         if (lua_type(state, absoluteIndex) == LUA_TUSERDATA) {
@@ -263,36 +292,26 @@ void restoreNativeOwners(lua_State* state) {
                 const int valueIndex = lua_absindex(state, -1);
                 if (lua_type(state, valueIndex) == LUA_TUSERDATA &&
                     pushNativeOwner(state, valueIndex)) {
-                    lua_replace(state, valueIndex);
+                    lua_rawseti(state, absoluteIndex, itemIndex);
                 }
-                lua_rawseti(state, absoluteIndex, itemIndex);
+                lua_pop(state, 1);
             }
         }
     }
 }
 
-lua_glue::Object bindMethod(lua_glue::StateView lua,
-                            const lua_glue::Object& method,
-                            const lua_glue::Object& self) {
-    lua_State* state = lua.lua_state();
-    method.push(lua.lua_state());
-    self.push(lua.lua_state());
+void pushBoundMethod(lua_State* state, int method, int receiver) {
+    receiver = lua_absindex(state, receiver);
+    lua_pushvalue(state, method);
+    lua_pushvalue(state, receiver);
     lua_pushcclosure(state, boundMethodCall, 2);
-    lua_glue::Object result = lua_glue::Read<lua_glue::Object>(state, -1);
-    lua_pop(state, 1);
-    return result;
 }
 
-lua_glue::Object wrapNativeMethod(lua_glue::StateView lua,
-                                  const lua_glue::Object& method,
-                                  const lua_glue::Object& nativeObject) {
-    method.push(lua.lua_state());
-    nativeObject.push(lua.lua_state());
-    lua_pushcclosure(lua.lua_state(), nativeMethodCall, 2);
-    lua_glue::Object result =
-        lua_glue::Read<lua_glue::Object>(lua.lua_state(), -1);
-    lua_pop(lua.lua_state(), 1);
-    return result;
+void pushWrappedNativeMethod(lua_State* state, int method, int nativeObject) {
+    nativeObject = lua_absindex(state, nativeObject);
+    lua_pushvalue(state, method);
+    lua_pushvalue(state, nativeObject);
+    lua_pushcclosure(state, nativeMethodCall, 2);
 }
 
 }  // namespace ludork::standard::class_runtime::detail

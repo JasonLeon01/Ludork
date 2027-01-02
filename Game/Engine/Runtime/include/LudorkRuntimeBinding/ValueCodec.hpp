@@ -6,6 +6,10 @@
 #include <cmath>
 #include <LuaGlue/LuaGlue.hpp>
 
+extern "C" {
+#include <lua.h>
+}
+
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -323,6 +327,38 @@ lua_glue::MultipleResults writeLuaReturns(lua_glue::StateView lua,
         values);
 }
 
+// Raw array slots are read under one VM scope. Scalars and empty
+// optional cells need no registry reference, including in nested grids.
+template <typename Item>
+struct DirectSequenceItem
+    : std::bool_constant<std::is_integral_v<Item> ||
+                         std::is_same_v<Item, std::string>> {};
+
+template <typename Item>
+struct DirectSequenceItem<std::optional<Item>> : DirectSequenceItem<Item> {};
+
+template <typename Visit>
+bool visitSequence(const lua_glue::Table& table, std::size_t length,
+                   Visit visit) {
+    lua_State* state = table.lua_state();
+    lua_glue::detail::AccessScope execution(state);
+    if (!execution.active() || !lua_checkstack(state, 6)) {
+        throw std::runtime_error(
+            "Sequence conversion requires an active Lua stack");
+    }
+    const lua_glue::StackGuard stack(state);
+    table.push(state);
+    const int source = lua_gettop(state);
+    for (std::size_t i = 1; i <= length; ++i) {
+        lua_rawgeti(state, source, static_cast<lua_Integer>(i));
+        if (!visit(state, i)) {
+            return false;
+        }
+        lua_settop(state, source);
+    }
+    return true;
+}
+
 template <typename Sequence>
 bool canReadSequence(const lua_glue::Object& value,
                      std::optional<std::size_t> fixedLength = std::nullopt) {
@@ -332,19 +368,16 @@ bool canReadSequence(const lua_glue::Object& value,
         return false;
     }
     using Item = typename Sequence::value_type;
-    for (std::size_t index = 1; index <= length; ++index) {
-        const lua_glue::Object item = table.raw_get<lua_glue::Object>(index);
-        if (isNil(item)) {
-            if constexpr (!AcceptsNilValue<Item>::value) {
-                return false;
-            }
-            continue;
+    return visitSequence(table, length, [](lua_State* state, std::size_t) {
+        if (lua_isnil(state, -1)) {
+            return AcceptsNilValue<Item>::value;
         }
-        if (!canReadLuaValue<Item>(item)) {
-            return false;
+        if constexpr (DirectSequenceItem<Item>::value) {
+            return lua_glue::Check<Item>(state, -1);
+        } else {
+            return canReadLuaValue<Item>(lua_glue::Object(state, -1));
         }
-    }
-    return true;
+    });
 }
 
 template <typename Map>
@@ -545,24 +578,37 @@ Sequence readSequence(const lua_glue::Object& value,
         result.reserve(length);
     }
     using Item = typename Sequence::value_type;
-    for (std::size_t index = 1; index <= length; ++index) {
-        const lua_glue::Object item = table.raw_get<lua_glue::Object>(index);
-        if (isNil(item) && !AcceptsNilValue<Item>::value) {
+    const auto readItem = [](lua_State* state) -> Item {
+        if constexpr (IsOptionalValue<Item>) {
+            if (lua_isnil(state, -1)) {
+                return std::nullopt;
+            }
+        }
+        if constexpr (DirectSequenceItem<Item>::value) {
+            if (lua_glue::Check<Item>(state, -1)) {
+                return lua_glue::Read<Item>(state, -1);
+            }
+        }
+        return readLuaValue<Item>(lua_glue::Object(state, -1));
+    };
+    visitSequence(table, length, [&](lua_State* state, std::size_t index) {
+        if (lua_isnil(state, -1) && !AcceptsNilValue<Item>::value) {
             throw std::invalid_argument("Lua sequence contains nil at index " +
                                         std::to_string(index));
         }
         try {
             if constexpr (IsVector<Sequence>::value) {
-                result.push_back(readLuaValue<Item>(item));
+                result.push_back(readItem(state));
             } else {
-                result[index - 1] = readLuaValue<Item>(item);
+                result[index - 1] = readItem(state);
             }
         } catch (const std::exception& error) {
             throw std::invalid_argument("Lua sequence element at index " +
                                         std::to_string(index) + ": " +
                                         error.what());
         }
-    }
+        return true;
+    });
     return result;
 }
 

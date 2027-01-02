@@ -82,57 +82,63 @@ int nativeSelf(lua_State* state) {
 }
 
 lua_glue::Table nativeCallbacks(lua_glue::StateView lua,
+                                const lua_glue::Table& classTable,
                                 const lua_glue::Table& nativeType,
                                 const lua_glue::Object& instance) {
-    lua_glue::Table result = lua.create_table();
-    lua_glue::Table holder = createWeakTable(lua, "k");
-    holder.raw_set(instance, true);
-    holder.push(lua.lua_state());
-    lua_pushcclosure(lua.lua_state(), nativeSelf, 1);
-    lua_glue::Object selfResolver =
-        lua_glue::Read<lua_glue::Object>(lua.lua_state(), -1);
-    lua_pop(lua.lua_state(), 1);
-    result.raw_set("__self", selfResolver);
-    const lua_glue::Object rawNames = rawMember(
-        lua, nativeType, lua_glue::MakeObject(lua, CLASS_CALLBACKS_FIELD));
-    if (!rawNames.is<lua_glue::Table>()) {
-        return result;
-    }
-    const lua_glue::Object rawClass = actualClassOf(lua, instance);
-    if (!rawClass.is<lua_glue::Table>()) {
-        return result;
-    }
     lua_State* state = lua.lua_state();
-    lua_glue::StackGuard stack(state);
-    if (!lua_checkstack(state, 16)) {
+    lua_glue::detail::AccessScope execution(state);
+    if (!execution.active() || !lua_checkstack(state, 8)) {
         throw std::runtime_error("Native callback stack cannot grow");
     }
-    rawNames.push(state);
-    const int names = lua_absindex(state, -1);
-    rawClass.push(state);
-    const int type = lua_absindex(state, -1);
-    holder.push(state);
-    const int owner = lua_absindex(state, -1);
-    result.push(state);
-    const int callbacks = lua_absindex(state, -1);
-    const std::size_t count = lua_rawlen(state, names);
-    for (std::size_t index = 1; index <= count; ++index) {
-        lua_rawgeti(state, names, static_cast<lua_Integer>(index));
-        if (lua_type(state, -1) == LUA_TSTRING) {
-            pushScriptMember(state, type, -1);
-            const bool overridden = lua_isfunction(state, -1);
-            lua_pop(state, 1);
-            if (overridden) {
-                lua_pushvalue(state, owner);
-                lua_pushvalue(state, -2);
-                lua_pushcclosure(state, nativeCallback, 2);
-                lua_rawset(state, callbacks);
+    const lua_glue::StackGuard stack(state);
+    const lua_glue::Object rawNames = rawMember(
+        lua, nativeType, lua_glue::MakeObject(lua, CLASS_CALLBACKS_FIELD));
+    lua_pushcfunction(state, [](lua_State* inner) {
+        luaL_checkstack(inner, 16, "Native callback lookup stack cannot grow");
+        constexpr int receiver = 1;
+        constexpr int names = 2;
+        constexpr int mro = 3;
+        lua_createtable(inner, 0, 1);
+        const int owner = lua_gettop(inner);
+        lua_createtable(inner, 0, 1);
+        lua_pushliteral(inner, "k");
+        lua_setfield(inner, -2, "__mode");
+        lua_setmetatable(inner, owner);
+        lua_pushvalue(inner, receiver);
+        lua_pushboolean(inner, true);
+        lua_rawset(inner, owner);
+        lua_createtable(inner, 0, 4);
+        const int callbacks = lua_gettop(inner);
+        lua_pushvalue(inner, owner);
+        lua_pushcclosure(inner, nativeSelf, 1);
+        lua_setfield(inner, callbacks, "__self");
+        if (!lua_istable(inner, names)) {
+            return 1;
+        }
+        pushOverrideBases(inner, mro, true);
+        const int last = lua_gettop(inner);
+        const auto count = static_cast<lua_Integer>(lua_rawlen(inner, names));
+        for (lua_Integer i = 1; i <= count; ++i) {
+            lua_settop(inner, last);
+            if (lua_rawgeti(inner, names, i) != LUA_TSTRING ||
+                pushClassOverride(inner, callbacks + 1, last, -1) !=
+                    LUA_TFUNCTION) {
                 continue;
             }
+            lua_pop(inner, 1);
+            lua_pushvalue(inner, owner);
+            lua_pushvalue(inner, -2);
+            lua_pushcclosure(inner, nativeCallback, 2);
+            lua_rawset(inner, callbacks);
         }
-        lua_pop(state, 1);
-    }
-    return result;
+        lua_settop(inner, callbacks);
+        return 1;
+    });
+    instance.push(state);
+    rawNames.push(state);
+    getMro(lua, classTable).push(state);
+    lua_glue::ProtectedStackCall(state, 3, 1);
+    return lua_glue::Table(state, -1);
 }
 
 // ── Native object management
@@ -167,8 +173,9 @@ void NativeInitializerAssignments::commit() const {
 }
 
 lua_glue::Object invokeNativeFactory(
-    lua_glue::StateView lua, const lua_glue::Table& nativeType,
-    const lua_glue::Object& instance, const lua_glue::Object& rawArguments,
+    lua_glue::StateView lua, const lua_glue::Table& classTable,
+    const lua_glue::Table& nativeType, const lua_glue::Object& instance,
+    const lua_glue::Object& rawArguments,
     NativeInitializerAssignments& assignments) {
     lua_glue::Object rawFactory =
         nativeType.raw_get<lua_glue::Object>(CLASS_FACTORY_FIELD);
@@ -184,7 +191,8 @@ lua_glue::Object invokeNativeFactory(
     lua_State* state = lua.lua_state();
     std::vector<lua_glue::Object> arguments;
     if (isClassFactory) {
-        arguments.push_back(nativeCallbacks(lua, nativeType, instance));
+        arguments.push_back(
+            nativeCallbacks(lua, classTable, nativeType, instance));
     }
     if (rawArguments.valid() &&
         rawArguments.get_type() != lua_glue::Type::Nil) {
@@ -261,62 +269,71 @@ lua_glue::Object invokeNativeFactory(
     return nativeObject;
 }
 
-void validateNativeObject(lua_glue::StateView lua, const lua_glue::Table& root,
-                          const lua_glue::Object& nativeObject) {
-    const lua_glue::Table nativeMro = getNativeMro(lua, root);
-    for (std::size_t index = 1; index <= nativeMro.size(); ++index) {
-        const lua_glue::Object rawType = nativeMro[index];
-        if (!rawType.is<lua_glue::Table>()) {
-            continue;
-        }
-        const lua_glue::Table nativeType = rawType.as<lua_glue::Table>();
-        if (!nativeTypeAccepts(lua, nativeType, nativeObject)) {
-            throw std::runtime_error(
-                "Native factory for " + nativeTypeName(lua, root) +
-                " does not implement " + nativeTypeName(lua, nativeType));
-        }
-    }
-}
-
+// Validate every native ancestor before publishing any of its aliases.
 void addNativeObject(lua_glue::StateView lua, lua_glue::Table nativeObjects,
                      const lua_glue::Table& root,
-                     const lua_glue::Object& nativeObject) {
-    validateNativeObject(lua, root, nativeObject);
-    const lua_glue::Table nativeMro = getNativeMro(lua, root);
-    for (std::size_t index = 1; index <= nativeMro.size(); ++index) {
-        const lua_glue::Object rawType = nativeMro[index];
-        if (!rawType.is<lua_glue::Table>()) {
-            continue;
-        }
-        const lua_glue::Table nativeType = rawType.as<lua_glue::Table>();
-        const std::string name = nativeTypeName(lua, nativeType);
-        const lua_glue::Object current =
-            nativeObjects.raw_get<lua_glue::Object>(name);
-        if (!current.valid() || current.get_type() == lua_glue::Type::Nil) {
-            nativeObjects.raw_set(name, nativeObject);
-        }
+                     const lua_glue::Object& nativeObject,
+                     const lua_glue::Object& previous = {}) {
+    lua_State* state = lua.lua_state();
+    lua_glue::detail::AccessScope execution(state);
+    if (!execution.active() || !lua_checkstack(state, 8)) {
+        throw std::runtime_error(
+            "Native object registration stack unavailable");
     }
-}
-
-void replaceNativeObject(lua_glue::StateView lua, lua_glue::Table nativeObjects,
-                         const lua_glue::Table& root,
-                         const lua_glue::Object& previous,
-                         const lua_glue::Object& nativeObject) {
-    validateNativeObject(lua, root, nativeObject);
-    const lua_glue::Table nativeMro = getNativeMro(lua, root);
-    for (std::size_t index = 1; index <= nativeMro.size(); ++index) {
-        const lua_glue::Object rawType = nativeMro[index];
-        if (!rawType.is<lua_glue::Table>()) {
-            continue;
+    const lua_glue::StackGuard stack(state);
+    lua_pushcfunction(state, [](lua_State* inner) {
+        constexpr int mro = 1;
+        constexpr int objects = 2;
+        constexpr int object = 3;
+        constexpr int oldObject = 4;
+        const auto count = lua_rawlen(inner, mro);
+        if (count > INT_MAX - 12) {
+            return luaL_error(inner, "Native hierarchy is too large");
         }
-        const std::string name =
-            nativeTypeName(lua, rawType.as<lua_glue::Table>());
-        const lua_glue::Object current =
-            nativeObjects.raw_get<lua_glue::Object>(name);
-        if (!current.valid() || current.get_type() == lua_glue::Type::Nil ||
-            objectsRawEqual(current, previous)) {
-            nativeObjects.raw_set(name, nativeObject);
+        luaL_checkstack(inner, static_cast<int>(count) + 8,
+                        "Native object registration stack cannot grow");
+        const int firstName = lua_gettop(inner) + 1;
+        for (lua_Integer i = 1; i <= static_cast<lua_Integer>(count); ++i) {
+            if (lua_rawgeti(inner, mro, i) != LUA_TTABLE) {
+                lua_pop(inner, 1);
+                continue;
+            }
+            const int type = lua_gettop(inner);
+            if (!pushAcceptedNativeTypeInfo(inner, type, object)) {
+                return 1;
+            }
+            lua_pushliteral(inner, "name");
+            if (lua_rawget(inner, -2) != LUA_TSTRING) {
+                return luaL_error(
+                    inner, "Native class is missing its qualified type name");
+            }
+            lua_replace(inner, type);
+            lua_settop(inner, type);
         }
+        const int lastName = lua_gettop(inner);
+        for (int i = firstName; i <= lastName; ++i) {
+            lua_pushvalue(inner, i);
+            const bool assign = lua_rawget(inner, objects) == LUA_TNIL ||
+                                lua_rawequal(inner, -1, oldObject);
+            lua_pop(inner, 1);
+            if (assign) {
+                lua_pushvalue(inner, i);
+                lua_pushvalue(inner, object);
+                lua_rawset(inner, objects);
+            }
+        }
+        return 0;
+    });
+    getNativeMro(lua, root).push(state);
+    nativeObjects.push(state);
+    nativeObject.push(state);
+    previous.push(state);
+    lua_glue::ProtectedStackCall(state, 4, 1);
+    if (lua_istable(state, -1)) {
+        throw std::runtime_error(
+            "Native factory for " + nativeTypeName(lua, root) +
+            " does not implement " +
+            nativeTypeName(lua, lua_glue::Table(state, -1)));
     }
 }
 
@@ -426,8 +443,8 @@ lua_glue::Object constructNativeRoot(lua_glue::StateView lua,
     NativeShadowSnapshot shadowSnapshot;
     try {
         NativeInitializerAssignments assignments;
-        nativeObject =
-            invokeNativeFactory(lua, root, instance, arguments, assignments);
+        nativeObject = invokeNativeFactory(lua, classTable, root, instance,
+                                           arguments, assignments);
         addNativeObject(lua, nativeObjects, root, nativeObject);
         registerNativeOwner(lua, nativeObject, instance);
         syncNativeRootDefaults(lua, classTable, instance, root, nativeObject,
@@ -546,11 +563,10 @@ int nativeBaseInitializer(lua_State* state) {
         bool replaced = false;
         try {
             NativeInitializerAssignments assignments;
-            nativeObject = invokeNativeFactory(lua, nativeType, instance,
-                                               arguments, assignments);
-            validateNativeObject(lua, nativeType, nativeObject);
-            replaceNativeObject(lua, nativeObjects, nativeType, previous,
-                                nativeObject);
+            nativeObject = invokeNativeFactory(
+                lua, classTable, nativeType, instance, arguments, assignments);
+            addNativeObject(lua, nativeObjects, nativeType, nativeObject,
+                            previous);
             replaced = true;
             registerNativeOwner(lua, nativeObject, instance);
             syncNativeRootDefaults(lua, classTable, instance, nativeType,
@@ -562,8 +578,8 @@ int nativeBaseInitializer(lua_State* state) {
             assignments.commit();
         } catch (...) {
             if (replaced) {
-                replaceNativeObject(lua, nativeObjects, nativeType,
-                                    nativeObject, previous);
+                addNativeObject(lua, nativeObjects, nativeType, previous,
+                                nativeObject);
                 unregisterNativeOwner(lua, nativeObject, instance);
                 registerNativeOwner(lua, previous, instance);
             }

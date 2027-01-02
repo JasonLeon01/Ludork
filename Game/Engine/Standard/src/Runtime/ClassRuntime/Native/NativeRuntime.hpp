@@ -17,6 +17,7 @@ lua_glue::Object rawMember(lua_glue::StateView lua, const lua_glue::Table& type,
 bool pushUndeclaredNativeMember(lua_State* state, int type, int key);
 void pushClassMember(lua_State* state, int classIndex, int keyIndex,
                      bool includeClass = true);
+bool pushAcceptedNativeTypeInfo(lua_State* state, int nativeType, int value);
 bool nativeTypeAccepts(lua_glue::StateView lua,
                        const lua_glue::Table& nativeType,
                        const lua_glue::Object& value);
@@ -32,19 +33,14 @@ void unregisterNativePointerOwner(lua_glue::StateView lua,
 bool pushNativeOwner(lua_State* state, int nativeIndex);
 void restoreNativeOwners(lua_State* state);
 void registerNativeInterop(lua_State* state);
-lua_glue::Object bindMethod(lua_glue::StateView lua,
-                            const lua_glue::Object& method,
-                            const lua_glue::Object& self);
-lua_glue::Object wrapNativeMethod(lua_glue::StateView lua,
-                                  const lua_glue::Object& method,
-                                  const lua_glue::Object& nativeObject);
-bool isNativeInitializer(const lua_glue::Table& nativeType,
-                         const lua_glue::Object& member);
+void pushBoundMethod(lua_State* state, int method, int receiver);
+void pushWrappedNativeMethod(lua_State* state, int method, int nativeObject);
 std::string nativeTypeName(lua_glue::StateView lua,
                            const lua_glue::Table& nativeType);
 lua_glue::Object nativeTypeDefinition(lua_glue::StateView lua,
                                       const lua_glue::Table& nativeType,
                                       const lua_glue::Object& key);
+int nativeDefinitionType(lua_State* state, int type, int key);
 bool nativeTypeDeclaresProperty(const lua_glue::Table& nativeType,
                                 const lua_glue::Object& key);
 bool nativeTypeDeclaresProperty(lua_State* state, int type, int key);
@@ -52,40 +48,25 @@ bool nativeClassProperty(lua_glue::StateView lua,
                          const lua_glue::Table& nativeType,
                          const lua_glue::Object& key, lua_glue::Object& value);
 bool nativeFallbackMemberEligible(std::string_view name);
-bool nativeFallbackMemberEligible(const lua_glue::Object& key);
+bool nativeFallbackMemberEligible(lua_State* state, int key);
 std::vector<lua_glue::Table> nativeRoots(lua_glue::StateView lua,
                                          const lua_glue::Table& classTable);
 lua_glue::Object nativeObjectForType(lua_glue::StateView lua,
                                      const lua_glue::Table& fields,
                                      const lua_glue::Table& nativeType);
-lua_glue::Object cachedNativeMethod(lua_glue::StateView lua,
-                                    lua_glue::Table fields,
-                                    const lua_glue::Object& key,
-                                    const lua_glue::Object& method,
-                                    const lua_glue::Object& nativeObject,
-                                    const lua_glue::Table& nativeType,
-                                    bool objectMember);
+void pushCachedNativeMethod(lua_State* state, int fields, int key, int method,
+                            int nativeObject, int nativeType,
+                            bool objectMember);
 lua_glue::Object findCachedNativeMethod(lua_glue::StateView lua,
                                         lua_glue::Table fields,
                                         const lua_glue::Object& key);
-lua_Integer classLookupVersion(const lua_glue::Table& classTable);
-lua_glue::Table fastIndexCache(lua_glue::StateView lua, lua_glue::Table fields);
-void cacheFastIndex(lua_glue::StateView lua, lua_glue::Table fields,
-                    const lua_glue::Table& classTable,
-                    const lua_glue::Object& key, FastIndexKind kind,
-                    const lua_glue::Object& route);
-void cacheFastClassOwner(lua_glue::StateView lua, lua_glue::Table fields,
-                         const lua_glue::Table& classTable,
-                         const lua_glue::Object& key, const char* category,
-                         FastIndexKind kind);
+void cacheFastIndex(lua_State* state, int fields, int classTable, int key,
+                    FastIndexKind kind, int route);
+bool cacheFastClassOwner(lua_State* state, int fields, int classTable, int key,
+                         const char* category, FastIndexKind kind);
 
-bool setNativeMember(lua_glue::StateView lua, const lua_glue::Table& fields,
-                     const lua_glue::Table& classTable,
-                     const lua_glue::Object& key, const lua_glue::Object& value,
-                     lua_glue::Object* assignedObject = nullptr);
-void markNativePropertyDirty(lua_glue::StateView lua, lua_glue::Table fields,
-                             const lua_glue::Object& nativeObject,
-                             const lua_glue::Object& key);
+bool setNativeMember(lua_State* state, int fields, int classTable, int key,
+                     int value);
 void syncNativeRootDefaults(lua_glue::StateView lua,
                             const lua_glue::Table& classTable,
                             const lua_glue::Object& instance,

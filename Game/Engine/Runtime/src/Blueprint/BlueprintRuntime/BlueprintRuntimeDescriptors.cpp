@@ -234,15 +234,21 @@ void invokeNamedRuntimeMethod(const RuntimeValue& object,
     }
     const auto descriptor =
         runtimeEventDescriptor(method, classType, eventName);
-    if (keywordSource.isNil() && values.size() == 1 &&
-        descriptor->parameters.size() == 1 &&
-        descriptor->parameters.front() == values.front().name) {
+    if (keywordSource.isNil() &&
+        descriptor->parameters.size() == values.size() &&
+        (values.empty() ||
+         (values.size() == 1 &&
+          descriptor->parameters.front() == values.front().name))) {
         RuntimeScope scope;
         lua_State* state = scope.state();
         standard::ensureLuaStack(state, 4, "runtime reference arguments");
         binding::writeLuaValue(lua_glue::StateView(state), method).push(state);
-        binding::callPushedLuaFunction<void>(state, object,
-                                             values.front().value);
+        if (values.empty()) {
+            binding::callPushedLuaFunction<void>(state, object);
+        } else {
+            binding::callPushedLuaFunction<void>(state, object,
+                                                 values.front().value);
+        }
         return;
     }
     if (!keywordSource.isNil()) {

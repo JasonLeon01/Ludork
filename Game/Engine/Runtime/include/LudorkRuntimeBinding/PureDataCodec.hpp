@@ -1,10 +1,22 @@
 #pragma once
 
 #include <JsonRuntimeProtocol.hpp>
+#include <LuaError.hpp>
+#include <LuaGlue/LuaGlue.hpp>
+
+extern "C" {
+#include <lauxlib.h>
+#include <lua.h>
+}
 
 #include <LudorkRuntimeBinding/ValueCodec.hpp>
 
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
+#include <string>
 #include <unordered_set>
 
 namespace ludork::runtime::binding {
@@ -167,51 +179,83 @@ bool canReadPureDataValue(const lua_glue::Object& value) {
     }
 }
 
+// The entire source tree is owned by the caller of the protected Lua
+// function. Nested values therefore need no temporary registry references.
+template <typename Data>
+void pushPureDataValue(lua_State* state, const Data& value) {
+    if (value.isNil()) {
+        lua_pushnil(state);
+    } else if (const auto* flag = value.template getIf<bool>()) {
+        lua_pushboolean(state, *flag);
+    } else if (const auto* integer = value.template getIf<std::int64_t>()) {
+        lua_pushinteger(state, static_cast<lua_Integer>(*integer));
+    } else if (const auto* number = value.template getIf<double>()) {
+        lua_pushnumber(state, static_cast<lua_Number>(*number));
+    } else if (const auto* text = value.template getIf<std::string>()) {
+        lua_pushlstring(state, text->data(), text->size());
+    } else if (const auto* items =
+                   value.template getIf<typename Data::Array>()) {
+        luaL_checkstack(state, 4, "Pure data array stack cannot grow");
+        if (items->size() >
+            static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+            throw std::length_error("Pure data array size overflow");
+        }
+        lua_createtable(state, static_cast<int>(items->size()), 1);
+        lua_pushinteger(state, static_cast<lua_Integer>(items->size()));
+        lua_setfield(state, -2, "n");
+        lua_Integer index = 1;
+        for (const auto& item : *items) {
+            pushPureDataValue(state, item);
+            lua_rawseti(state, -2, index++);
+        }
+    } else if (const auto* fields =
+                   value.template getIf<typename Data::Map>()) {
+        luaL_checkstack(state, 4, "Pure data map stack cannot grow");
+        if (fields->size() >
+            static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+            throw std::length_error("Pure data map size overflow");
+        }
+        lua_createtable(state, 0, static_cast<int>(fields->size()));
+        for (const auto& [name, item] : *fields) {
+            lua_pushlstring(state, name.data(), name.size());
+            if (item.isNil()) {
+                lua_pushstring(
+                    state,
+                    ludork::standard::json_runtime::protocol::JSON_NULL_KEY);
+                if (lua_rawget(state, LUA_REGISTRYINDEX) == LUA_TNIL) {
+                    throw std::runtime_error(
+                        "JSON null sentinel is unavailable");
+                }
+            } else {
+                pushPureDataValue(state, item);
+            }
+            lua_rawset(state, -3);
+        }
+    } else {
+        throw std::invalid_argument("Unknown pure data value");
+    }
+}
+
 template <typename Data>
 lua_glue::Object writePureDataValue(lua_glue::StateView lua,
                                     const Data& value) {
-    if (value.isNil()) {
-        return lua_glue::MakeObject(lua, lua_glue::nil);
+    lua_State* state = lua.lua_state();
+    lua_glue::detail::AccessScope execution(state);
+    if (!execution.active() || !lua_checkstack(state, 4)) {
+        throw std::runtime_error(
+            "Pure data conversion requires an active Lua stack");
     }
-    if (const bool* item = value.template getIf<bool>()) {
-        return writeLuaValue(lua, *item);
-    }
-    if (const std::int64_t* item = value.template getIf<std::int64_t>()) {
-        return writeLuaValue(lua, *item);
-    }
-    if (const double* item = value.template getIf<double>()) {
-        return writeLuaValue(lua, *item);
-    }
-    if (const std::string* item = value.template getIf<std::string>()) {
-        return writeLuaValue(lua, *item);
-    }
-    if (const auto* items = value.template getIf<typename Data::Array>()) {
-        lua_glue::Table result = lua.create_table();
-        result.raw_set("n", items->size());
-        for (std::size_t index = 0; index < items->size(); ++index) {
-            result.raw_set(index + 1, writePureDataValue(lua, (*items)[index]));
-        }
-        return lua_glue::MakeObject(lua, result);
-    }
-    lua_glue::Table result = lua.create_table();
-    const auto* items = value.template getIf<typename Data::Map>();
-    if (items == nullptr) {
-        throw std::invalid_argument("Unknown pure data value");
-    }
-    for (const auto& [name, item] : *items) {
-        if (item.isNil()) {
-            const lua_glue::Object null =
-                lua.registry().raw_get<lua_glue::Object>(
-                    ludork::standard::json_runtime::protocol::JSON_NULL_KEY);
-            if (isNil(null)) {
-                throw std::runtime_error("JSON null sentinel is unavailable");
-            }
-            result.raw_set(name, null);
-        } else {
-            result.raw_set(name, writePureDataValue(lua, item));
-        }
-    }
-    return lua_glue::MakeObject(lua, result);
+    const lua_glue::StackGuard stack(state);
+    lua_pushcfunction(state, [](lua_State* inner) {
+        return ludork::standard::protectedLuaCallback(inner, [inner]() {
+            pushPureDataValue(
+                inner, *static_cast<const Data*>(lua_touserdata(inner, 1)));
+            return 1;
+        });
+    });
+    lua_pushlightuserdata(state, const_cast<Data*>(&value));
+    lua_glue::ProtectedStackCall(state, 1, 1);
+    return lua_glue::Object(state, -1);
 }
 
 }  // namespace ludork::runtime::binding

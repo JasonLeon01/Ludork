@@ -26,6 +26,20 @@ lua_glue::Class<T> bindNativeType(const lua_glue::Table& module,
     }
 }
 
+// An owned value already carries its lifetime. Adding the property owner
+// as a dependency can keep both alive when the value refers to its owner.
+template <typename Getter, typename Setter = std::nullptr_t>
+void bindOwnedValueProperty(const lua_glue::Table& type, std::string_view name,
+                            Getter getter, Setter setter = nullptr) {
+    std::shared_ptr<lua_glue::detail::FunctionRecord> write;
+    if constexpr (!std::is_same_v<Setter, std::nullptr_t>) {
+        write = lua_glue::detail::MakeFunction(std::move(setter));
+    }
+    lua_glue::detail::RegisterProperty(
+        type, name, lua_glue::detail::MakeFunction(std::move(getter)),
+        std::move(write), false);
+}
+
 template <typename Owner, typename Getter, typename Setter = std::nullptr_t>
 void bindRetainedProperty(const lua_glue::Table& type, std::string_view name,
                           Getter getter, Setter setter = nullptr) {
@@ -45,15 +59,7 @@ void bindRetainedProperty(const lua_glue::Table& type, std::string_view name,
         lua_rawsetp(state, -2, &slot);
         return result;
     };
-    std::shared_ptr<lua_glue::detail::FunctionRecord> write;
-    if constexpr (!std::is_same_v<Setter, std::nullptr_t>) {
-        write = lua_glue::detail::MakeFunction(std::move(setter));
-    }
-    // The owner retains this shared value. ReferenceInternal would also append
-    // the owner to the value's dependencies on every read.
-    lua_glue::detail::RegisterProperty(
-        type, name, lua_glue::detail::MakeFunction(std::move(read)),
-        std::move(write), false);
+    bindOwnedValueProperty(type, name, std::move(read), std::move(setter));
 }
 
 template <typename Pointer>

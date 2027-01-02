@@ -2,12 +2,21 @@
 
 #include <Cast.hpp>
 #include <JsonRuntimeProtocol.hpp>
+#include <LuaError.hpp>
 
 #include <LudorkRuntimeBinding/NativeObjectCodec.hpp>
 
+extern "C" {
+#include <lauxlib.h>
+#include <lua.h>
+}
+
+#include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <limits>
+#include <memory>
+#include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <unordered_set>
 #include <utility>
@@ -124,24 +133,25 @@ DynamicValue readAcyclicDynamicValue(const lua_glue::Object& value) {
     using Map = typename DynamicValue::Map;
     using Object = typename DynamicValue::Object;
     using Identity = typename DynamicValue::Identity;
-    if (isNil(value) || isJsonNull(value)) {
-        return DynamicValue();
-    }
-    if (value.is<DynamicValue>()) {
-        return value.as<DynamicValue>();
-    }
-    if (value.is<bool>()) {
+    const auto kind = value.get_type();
+    if (kind == lua_glue::Type::Boolean) {
         return DynamicValue(value.as<bool>());
     }
-    if (value.get_type() == lua_glue::Type::Number) {
+    if (kind == lua_glue::Type::Number) {
         std::int64_t integer = 0;
         if (luaIntegerValue(value, integer)) {
             return DynamicValue(integer);
         }
         return DynamicValue(value.as<double>());
     }
-    if (value.is<std::string>()) {
+    if (kind == lua_glue::Type::String) {
         return DynamicValue(value.as<std::string>());
+    }
+    if (isNil(value) || isJsonNull(value)) {
+        return DynamicValue();
+    }
+    if (value.is<DynamicValue>()) {
+        return value.as<DynamicValue>();
     }
     if (isLuaCompositeValue(value)) {
         return makeOpaqueDynamicValue<DynamicValue>(value);
@@ -184,9 +194,137 @@ DynamicValue readAcyclicDynamicValue(const lua_glue::Object& value) {
     return DynamicValue(std::move(result));
 }
 
+// All owning values live in the caller's result outside the protected Lua call.
+// If any nested value needs the full identity or array rules, retry the root.
+template <typename DynamicValue>
+bool readPlainDynamicValue(lua_State* state, int index, DynamicValue& result,
+                           std::unordered_set<const void*>& seen) {
+    if (lua_rawequal(state, index, 3)) {
+        return false;
+    }
+    switch (lua_type(state, index)) {
+        case LUA_TBOOLEAN:
+            result = DynamicValue(lua_toboolean(state, index) != 0);
+            return true;
+        case LUA_TNUMBER:
+            if (lua_isinteger(state, index)) {
+                result = DynamicValue(
+                    static_cast<std::int64_t>(lua_tointeger(state, index)));
+            } else {
+                result = DynamicValue(
+                    static_cast<double>(lua_tonumber(state, index)));
+            }
+            return true;
+        case LUA_TSTRING: {
+            std::size_t size = 0;
+            const char* text = lua_tolstring(state, index, &size);
+            result = DynamicValue(std::string(text, size));
+            return true;
+        }
+        case LUA_TTABLE:
+            break;
+        default:
+            return false;
+    }
+    luaL_checkstack(state, 2, "Lua stack cannot grow for dynamic value");
+    if (lua_getmetatable(state, index)) {
+        return false;
+    }
+    const auto identity = lua_topointer(state, index);
+    if (!seen.insert(identity).second) {
+        return false;
+    }
+    using Array = typename DynamicValue::Array;
+    using Map = typename DynamicValue::Map;
+    const std::size_t length = lua_rawlen(state, index);
+    result = length > 0 ? DynamicValue(Array{}) : DynamicValue(Map{});
+    auto* items = length > 0 ? result.template getMutableIf<Array>() : nullptr;
+    // Sparse tables can report a border much larger than their population.
+    if (items != nullptr && length <= 4096) {
+        items->reserve(length);
+    }
+    auto* fields = length == 0 ? result.template getMutableIf<Map>() : nullptr;
+    lua_pushnil(state);
+    while (lua_next(state, index) != 0) {
+        DynamicValue* item;
+        if (items != nullptr) {
+            if (!lua_isinteger(state, -2) ||
+                lua_tointeger(state, -2) !=
+                    static_cast<lua_Integer>(items->size() + 1)) {
+                return false;
+            }
+            item = &items->emplace_back();
+        } else {
+            if (lua_type(state, -2) != LUA_TSTRING) {
+                return false;
+            }
+            std::size_t size = 0;
+            const char* name = lua_tolstring(state, -2, &size);
+            if (size == 1 && *name == 'n') {
+                return false;
+            }
+            item = &(*fields)[std::string(name, size)];
+        }
+        if (!readPlainDynamicValue(state, lua_gettop(state), *item, seen)) {
+            return false;
+        }
+        lua_pop(state, 1);
+    }
+    return items == nullptr || items->size() == length;
+}
+
+template <typename DynamicValue>
+bool tryReadPlainDynamicTable(const lua_glue::Object& value,
+                              DynamicValue& result) {
+    lua_State* state = value.lua_state();
+    lua_glue::detail::AccessScope execution(state);
+    if (!execution.active()) {
+        throw std::runtime_error("Lua state is stopping");
+    }
+    lua_glue::StackGuard stack(state);
+    if (!lua_checkstack(state, 5)) {
+        throw std::runtime_error("Lua stack cannot grow for dynamic table");
+    }
+    std::unordered_set<const void*> seen;
+    lua_pushcfunction(state, [](lua_State* current) {
+        return ludork::standard::protectedLuaCallback(current, [current]() {
+            auto* output =
+                static_cast<DynamicValue*>(lua_touserdata(current, 1));
+            auto* seenTables = static_cast<std::unordered_set<const void*>*>(
+                lua_touserdata(current, 3));
+            lua_pushstring(
+                current,
+                ludork::standard::json_runtime::protocol::JSON_NULL_KEY);
+            lua_rawget(current, LUA_REGISTRYINDEX);
+            lua_replace(current, 3);
+            const bool complete =
+                readPlainDynamicValue(current, 2, *output, *seenTables);
+            lua_settop(current, 2);
+            lua_pushboolean(current, complete);
+            return 1;
+        });
+    });
+    lua_pushlightuserdata(state, &result);
+    value.push(state);
+    lua_pushlightuserdata(state, &seen);
+    lua_glue::ProtectedStackCall(state, 3, 1);
+    return lua_toboolean(state, -1) != 0;
+}
+
 template <typename DynamicValue>
 DynamicValue readDynamicValue(const lua_glue::Object& value) {
     if (value.is<lua_glue::Table>() && !luaValueHasMetatable(value)) {
+        if constexpr (requires(DynamicValue& item) {
+                          item.template getMutableIf<
+                              typename DynamicValue::Array>();
+                          item.template getMutableIf<
+                              typename DynamicValue::Map>();
+                      }) {
+            DynamicValue result;
+            if (tryReadPlainDynamicTable(value, result)) {
+                return result;
+            }
+        }
         std::unordered_set<const void*> activeTables;
         std::unordered_set<const void*> visitedTables;
         if (dynamicValueHasCycle(value, activeTables, visitedTables)) {

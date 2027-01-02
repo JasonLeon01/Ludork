@@ -10,6 +10,7 @@ from .model import (
     TypeInfo,
 )
 from .cpp_types import (
+    OPTIONAL_TYPES,
     adapted_return_call,
     callback_codec,
     callback_codec_policy,
@@ -31,6 +32,7 @@ from .cpp_types import (
     parameter_default,
     parameter_names,
     parameter_types,
+    parse_cpp_type,
     property_type,
     remove_type_qualifiers,
     require_binding_type_features,
@@ -571,10 +573,21 @@ def property_registration(
     target = f"{binding_identifier(type_info.cpp_name)}Type"
     value_type = property_type(context, member)
     require_binding_type_features(context, value_type)
+    binder = "lua_glue::BindProperty"
+    result = parse_cpp_type(context, value_type)
+    while result.name in OPTIONAL_TYPES and len(result.arguments) == 1:
+        result = result.arguments[0]
+    owned = (
+        result.name == "std::shared_ptr"
+        or result.name in context.dynamic_value_types
+        or result.name in context.opaque_identity_types
+    )
+    if owned:
+        context.require_binding_feature("native")
+        binder = "ludork::runtime::binding::bindOwnedValueProperty"
     computed_getter = member.options.get("getter")
     if computed_getter is not None:
         owner = ("const " if is_const_method(member) else "") + type_info.cpp_name
-        binder = "lua_glue::BindProperty"
         if member.options.get("retain") == "true":
             context.require_binding_feature("native")
             binder = f"ludork::runtime::binding::bindRetainedProperty<{owner}>"
@@ -595,9 +608,9 @@ def property_registration(
         )
         return f'{binder}({target}, "{member.name}", {getter}, {setter});'
     if (
-        not is_data_type(context, value_type)
+        not owned
+        and not is_data_type(context, value_type)
         and not is_function_type(context, value_type)
-        and not is_shared_pointer(context, value_type)
         and not is_bound_pointer(context, value_type)
     ):
         return (
@@ -613,8 +626,8 @@ def property_registration(
         f"self.{member.name} = ludork::runtime::binding::readLuaValue<{value_type}>(value); }}"
     )
     if is_read_only_property(member):
-        return f'lua_glue::BindProperty({target}, "{member.name}", {getter});'
-    return f'lua_glue::BindProperty({target}, "{member.name}", {getter}, {setter});'
+        return f'{binder}({target}, "{member.name}", {getter});'
+    return f'{binder}({target}, "{member.name}", {getter}, {setter});'
 
 
 def class_property_registration(

@@ -659,6 +659,10 @@ def module_property_bindings(
     }
     for index, member in enumerate(unique_members.values()):
         require_binding_type_features(context, module_property_type(context, member))
+        setter = member.options.get("setter")
+        if setter is not None:
+            if is_read_only_module_property(member) or not re.fullmatch(r"[A-Za-z_]\w*", setter):
+                raise ValueError(f"invalid setter for module property {member.name}")
         cache = member.options.get("cache", "false").lower() == "true"
         cache = cache or bool(option_list(member.options, "reverse", "reverses"))
         if not cache:
@@ -709,8 +713,15 @@ def module_property_bindings(
             )
         else:
             value_type = module_property_type(context, member)
+            value = f"ludork::runtime::binding::readLuaValue<{value_type}>(value)"
+            setter = member.options.get("setter")
+            if setter is not None:
+                function = "::".join((*member.cpp_scope, setter))
+                assignment = f"::{function}({value})"
+            else:
+                assignment = f"{member.cpp_name} = {value}"
             lines.append(
-                f'        if (name == "{name}") {{ {member.cpp_name} = ludork::runtime::binding::readLuaValue<{value_type}>(value); return; }}'
+                f'        if (name == "{name}") {{ {assignment}; return; }}'
             )
     lines.append("    }")
     lines.append("    self.raw_set(key, value);")

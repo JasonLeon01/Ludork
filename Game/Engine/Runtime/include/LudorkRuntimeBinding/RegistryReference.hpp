@@ -5,6 +5,7 @@
 #include <RuntimeApi.hpp>
 #include <LuaGlue/LuaGlue.hpp>
 
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -32,11 +33,12 @@ inline ludork::standard::LuaRegistryReference makeLuaRegistryReference(
 
 inline ludork::standard::LuaRegistryReference makeLuaCallbackReference(
     const lua_glue::Table& callbacks, const char* name) {
-    const lua_glue::Object callback = callbacks.raw_get<lua_glue::Object>(name);
-    if (!callback.is<lua_glue::Function>()) {
+    const auto callback =
+        callbacks.raw_get<std::optional<lua_glue::Object>>(name);
+    if (!callback || !callback->is<lua_glue::Function>()) {
         return {};
     }
-    return makeLuaRegistryReference(callback);
+    return makeLuaRegistryReference(*callback);
 }
 
 inline lua_glue::Object readLuaRegistryReference(

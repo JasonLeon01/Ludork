@@ -14,8 +14,11 @@ bool isClass(const lua_glue::Table& value);
 void pushClassLookupOwners(lua_State* state, int classIndex,
                            const char* category);
 void pushClassLookupMro(lua_State* state, int classIndex);
+void pushOverrideBases(lua_State* state, int mro, bool scriptOnly);
+int pushClassOverride(lua_State* state, int firstBase, int lastBase, int key);
 void pushScriptMember(lua_State* state, int classIndex, int keyIndex);
 void pushClassGetter(lua_State* state, int classIndex, int keyIndex);
+void pushClassSetter(lua_State* state, int classIndex, int keyIndex);
 lua_glue::Table classLookupOwners(lua_glue::StateView lua,
                                   lua_glue::Table classTable,
                                   const char* category);
@@ -40,9 +43,6 @@ lua_glue::Object findScriptMember(lua_glue::StateView lua,
                                   const lua_glue::Table& classTable,
                                   const lua_glue::Object& key,
                                   bool* found = nullptr);
-lua_glue::Object findClassOverride(lua_glue::StateView lua,
-                                   const lua_glue::Table& classTable,
-                                   const lua_glue::Object& key);
 bool derivesFrom(lua_glue::StateView lua, const lua_glue::Table& classTable,
                  const lua_glue::Table& targetClass);
 }  // namespace ludork::standard::class_runtime::detail
