@@ -29,25 +29,26 @@ local function onNumericAttributeChanged(oldValue, newValue, _change, battler, n
     Engine.publish(MotaEventKey.AbilitySystemChanged, {
         owner = battler,
         kind = AbilitySystemChangeKind.Attribute,
-        name = name
+        name = name,
     })
 end
 
 function Battler:init(attributes)
     assert(Class.isInstance(attributes, AttributeSet), "Battler requires a generated AttributeSet")
     self.attributes = attributes
-    self._abilitySystemComponent = AbilitySystemComponent.new(self, attributes)
+    local abilitySystem = AbilitySystemComponent.new(self, attributes)
+    self._abilitySystemComponent = abilitySystem
     self._attributeMonitorParams = {}
     self._attributeChangeListenerParams = {}
+    local numericBases = abilitySystem:getNumericAttributeBases()
     for _, name in ipairs(attributes:getAttributeNames()) do
-        local schema = attributes:getAttributeSchema(name)
-        if schema.type == "int" or schema.type == "float" then
-            local params = setmetatable({ self._abilitySystemComponent, name }, { __mode = "v" })
+        if numericBases[name] ~= nil then
+            local params = setmetatable({ abilitySystem, name }, { __mode = "v" })
             self._attributeMonitorParams[#self._attributeMonitorParams + 1] = params
             Class.monitor(attributes, name, onAttributeWrite, params, true)
             local listenerParams = setmetatable({ self, name }, { __mode = "v" })
             self._attributeChangeListenerParams[#self._attributeChangeListenerParams + 1] = listenerParams
-            self._abilitySystemComponent:addAttributeChangeListener(name, onNumericAttributeChanged, listenerParams)
+            abilitySystem:addAttributeChangeListener(name, onNumericAttributeChanged, listenerParams)
         end
     end
 end

@@ -23,7 +23,7 @@ local Input = Engine.Input
 local function bindSceneShortcut(sceneRef, action)
     return function ()
         local scene = sceneRef[1]
-        if scene ~= nil then
+        if scene ~= nil and scene._maps:canQueueTransfer() then
             return action(scene)
         end
         return false
@@ -46,7 +46,7 @@ function Scene:_createMapServices()
         self.inst,
         function ()
             local scene = sceneRef[1]
-            if scene ~= nil then
+            if scene ~= nil and scene._maps:canQueueTransfer() then
                 scene:openMenu()
             end
         end,
@@ -119,13 +119,14 @@ function Scene:_tickMap(deltaTime)
     end
     if self._maps:isTransferInProgress() then
         self:_updateVirtualJoystickMovement(false)
+        self:blockMapInput(1)
         return
     end
     self._mapClickMoveBlockedUntilLateTick = self:_isMapClickMoveBlocked()
     self:_updateVirtualJoystickMovement(not self._mapClickMoveBlockedUntilLateTick)
     MapSceneBase._tickMap(self, deltaTime)
     self._regionTitleUI:update(deltaTime)
-    if self._windows:canOpenMenu() and Scene.IsMenuOpenTriggered() then
+    if self._maps:canQueueTransfer() and self._windows:canOpenMenu() and Scene.IsMenuOpenTriggered() then
         self:openMenu()
     end
 end
@@ -134,6 +135,7 @@ function Scene:onLateTick(deltaTime)
     if self._maps:isTransferInProgress() then
         return super(Scene, self).onLateTick(deltaTime)
     end
+    self._maps:collectAfterFloorChange()
     if self._mapClickMoveBlockedUntilLateTick or self:_isMapClickMoveBlocked() then
         Scene.ConsumeMapClickMoveInput()
         self._mapClickMoveBlockedUntilLateTick = false
@@ -146,6 +148,9 @@ end
 
 function Scene:loadMap(mapPath, initialPosition)
     local mapFile = MapSceneBase.loadMap(self, mapPath, initialPosition)
+    if self._maps:getMapFile() ~= mapFile then
+        return assert(self._maps:getMapFile())
+    end
     local region = self._maps:updateRegion()
     if region ~= nil then
         Scene.ShowRegionTitle(region)
@@ -155,6 +160,7 @@ function Scene:loadMap(mapPath, initialPosition)
 end
 
 function Scene:_renderMap(deltaTime)
+    self._maps:updateFloorPreparation()
     self._tutorials:updateUI(deltaTime)
     MapSceneBase._renderMap(self, deltaTime)
     self._maps:freezeTeleporterDepartureFrame()

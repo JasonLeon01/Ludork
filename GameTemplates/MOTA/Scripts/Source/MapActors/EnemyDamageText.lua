@@ -1,7 +1,6 @@
 local Engine = require("Engine")
 local GlobalCore = require("GlobalCore")
 local GlobalFunctions = require("GlobalFunctions")
-local BattleResultCode = require("Enums.BattleResultCode")
 local DamageHintLevel = require("Enums.DamageHintLevel")
 local Item = require("Enums.GeneralData.Item")
 local Data = require("Global.Data")
@@ -10,7 +9,6 @@ local EnemyText = require("Source.Utils.EnemyText")
 local MotaBattleAbility = require("Source.Gameplay.MotaBattleAbility")
 local NumberFormat = require("Source.Utils.NumberFormat")
 
-local GameplayEventData = GlobalCore.GameplayEventData
 local Actor = Engine.Actor
 local PlainText = Engine.PlainText
 local UIFunctions = GlobalFunctions.UI
@@ -42,6 +40,7 @@ local blankTexture = nil
 local scratchRenderTexture = nil
 local scratchWidth = 0
 local scratchHeight = 0
+local scratchLabel = nil
 
 function EnemyDamageText.SetEnemyDamageHintLevel(level)
     if EnemyDamageText.EnemyDamageHintLevel ~= level then
@@ -64,33 +63,18 @@ end
 
 function EnemyDamageText:init(_texture, _rect, tag)
     super(EnemyDamageText, self).init(getBlankTexture(), nil, tag)
-    self._text = nil
-    self._overlayTexture = nil
     self._overlayTextureWidth = 0
     self._overlayTextureHeight = 0
     self._currentDamageText = ""
     self._currentCriticalText = ""
-    self._currentDamageColorR = nil
-    self._currentDamageColorG = nil
-    self._currentDamageColorB = nil
-    self._currentDamageColorA = nil
-    self._currentOverlayWidth = nil
-    self._currentOverlayHeight = nil
     self._currentBattlers = setmetatable({}, {
         __mode = "v",
     })
-    self._currentParentRevision = nil
-    self._currentPlayerRevision = nil
-    self._attachmentPosition = nil
-    self._appliedPosition = nil
     self._currentOffsetX = 0
     self._currentOffsetY = 0
     self._overlayVisible = false
     self._renderDirty = true
     self._fillColor = sf.Color.White
-    self._textDisplayScale = nil
-    self._textRenderStates = sf.RenderStates.new()
-    self:_syncTextDisplayScale()
     self:setVisible(false, false)
 end
 
@@ -115,7 +99,6 @@ end
 -- A destination may render while simulation is paused for a transfer.
 -- Prime the readout on activation and reuse its normal change checks.
 function EnemyDamageText:_refreshOverlay()
-    self:_syncTextDisplayScale()
     local player = getPlayer(self:getMap())
     if player == nil then
         self:_setOverlayVisible(false)
@@ -129,6 +112,7 @@ function EnemyDamageText:_refreshOverlay()
         return
     end
     ---@cast parent Source.MapActors.Enemy
+    self:_syncTextDisplayScale()
     self:_updateOverlayPosition(parent)
     local width, height = getParentSize(parent)
     ---@cast width integer
@@ -141,15 +125,7 @@ function EnemyDamageText:_refreshOverlay()
         and height == self._currentOverlayHeight then
         return
     end
-    self:_ensureText()
-    local battleResult = MotaBattleAbility
-        .new()
-        :calculate(parent:getAbilitySystemComponent(), GameplayEventData.new(nil, player))
-    ---@type integer | nil
-    local damage = nil
-    if battleResult.code ~= BattleResultCode.CANNOT_DAMAGE then
-        damage = battleResult.data.damage
-    end
+    local damage = MotaBattleAbility.PreviewDamage(parent, player)
     local damageText = damage == nil and "???" or tostring(NumberFormat.ToShortNumber(damage))
     local criticalText = EnemyText.FormatCritical(MotaBattleAbility.CalculateCriticalValue(parent, player))
     local playerHP = player.attributes.HP
@@ -180,9 +156,6 @@ end
 ---@param height       integer
 ---@return boolean
 function EnemyDamageText:_setOverlayText(damageText, criticalText, damageColor, width, height)
-    if self._text == nil then
-        return false
-    end
     if not self._renderDirty and damageText == self._currentDamageText and criticalText == self._currentCriticalText
         and damageColor.r == self._currentDamageColorR and damageColor.g == self._currentDamageColorG
         and damageColor.b == self._currentDamageColorB and damageColor.a == self._currentDamageColorA
@@ -213,9 +186,6 @@ end
 ---@param height       integer
 ---@return boolean
 function EnemyDamageText:_renderTextTexture(damageText, criticalText, damageColor, width, height)
-    if self._text == nil then
-        return false
-    end
     width = math.trunc(math.max(1, width))
     height = math.trunc(math.max(1, height))
     local size = sf.Vector2u.new(width, height)
@@ -228,13 +198,27 @@ function EnemyDamageText:_renderTextTexture(damageText, criticalText, damageColo
     if renderTexture == nil then
         error("Failed to resize enemy damage text render texture", 0)
     end
-    if not renderTexture:setActive(true) then
-        error("Failed to activate enemy damage text render texture", 0)
+    -- Consecutive equal readouts can copy the same drawing. Each child
+    -- still has its own texture for later changes.
+    local label
+    if Class.type(self) == EnemyDamageText then
+        label = string.format(
+            "%d:%q:%.17g:%q:%q:%d:%d:%d:%d", GlobalCore.TimeManager.getCurrentTime():asMicroseconds(), self.textConfig,
+            self._textDisplayScale, damageText, criticalText, damageColor.r, damageColor.g, damageColor.b, damageColor.a
+        )
     end
-    renderTexture:clear(sf.Color.Transparent)
-    self:_drawText(renderTexture, criticalText, sf.Color.White, width, height, padding, false)
-    self:_drawText(renderTexture, damageText, damageColor, width, height, padding, true)
-    renderTexture:display()
+    if label == nil or label ~= scratchLabel then
+        self:_ensureText()
+        scratchLabel = nil
+        if not renderTexture:setActive(true) then
+            error("Failed to activate enemy damage text render texture", 0)
+        end
+        renderTexture:clear(sf.Color.Transparent)
+        self:_drawText(renderTexture, criticalText, sf.Color.White, width, height, padding, false)
+        self:_drawText(renderTexture, damageText, damageColor, width, height, padding, true)
+        renderTexture:display()
+        scratchLabel = label
+    end
     if replaceTexture then
         overlayTexture = sf.Texture.new(size)
     end
@@ -409,6 +393,7 @@ function getScratchRenderTexture(size, width, height)
         scratchRenderTexture = renderTexture
         scratchWidth = width
         scratchHeight = height
+        scratchLabel = nil
     end
     return renderTexture
 end

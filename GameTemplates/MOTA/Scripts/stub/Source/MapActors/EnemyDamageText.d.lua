@@ -13,7 +13,7 @@
 ---@field textConfig                          string
 ---@field damageTextOffset                    sf.Vector2f                            Assign a complete vector to change the offset. A zero vector restores the attachment position.
 ---@field _text                               Engine.PlainText?
----@field _textRenderStates                   sf.RenderStates
+---@field _textRenderStates                   sf.RenderStates?
 ---@field _textDisplayScale                   number | nil
 ---@field _overlayTexture                     sf.Texture?
 ---@field _overlayTextureWidth                integer

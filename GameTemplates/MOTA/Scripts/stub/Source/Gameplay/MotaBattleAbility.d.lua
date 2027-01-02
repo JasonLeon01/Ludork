@@ -29,6 +29,12 @@
 ---@field new fun(): Source.Gameplay.MotaBattleAbility
 local MotaBattleAbility = {}
 
+--- Compute the map readout without constructing an ability or settlement Effects.
+---@param enemy  Source.MapActors.Enemy
+---@param player Source.MapActors.Player.Player
+---@return integer | nil damage Nil when the player cannot damage the enemy.
+function MotaBattleAbility.PreviewDamage(enemy, player) end
+
 ---@param abilitySystem GlobalCore.AbilitySystemComponent
 ---@param eventData     GlobalCore.GameplayEventData
 ---@return Source.Gameplay.MotaBattleResult

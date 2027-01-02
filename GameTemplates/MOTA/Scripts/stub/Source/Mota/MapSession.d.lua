@@ -1,6 +1,9 @@
 ---@meta Source.Mota.MapSession
 
 ---@class Source.Mota.MapSession.PendingTeleporterTransfer
+---@field departed?            boolean
+---@field entering?            boolean
+---@field floor?               Source.Mota.FloorPreparation.Floor
 ---@field preparation?         AsyncioTask
 ---@field prepared?            Source.SceneComponents.SceneMapBuilder.PreparedEntry
 ---@field player               Source.MapActors.Player.Player
@@ -12,6 +15,8 @@
 ---@field targetStairDirection Enums.StairDirection | nil
 
 ---@class Source.Mota.MapSession: Source.Scenes.SceneMap.MapSession
+---@field private _floors                    Source.Mota.FloorPreparation
+---@field private _collectDuringTransition   boolean
 ---@field private _currentRegion             string | nil
 ---@field private _previewPaths              { mapKey: string, currentMap: string, mapPath: string, currentPath: string } | nil
 ---@field private _pendingTeleporterTransfer Source.Mota.MapSession.PendingTeleporterTransfer | nil
@@ -24,9 +29,30 @@ local MapSession = {}
 ---@return Source.Mota.MapSession
 function MapSession.new(scene, environment, preparedEntry) end
 
+---@param mapPath         string
+---@param initialPosition sf.Vector2i | nil
+---@return string, Global.GameMap.MapData | Global.WorldGameMap.WorldMapData
+function MapSession:replaceMap(mapPath, initialPosition) end
+
+---@param mapPath          string
+---@param pos              sf.Vector2i | nil
+---@param blockTransition? boolean
+function MapSession:gotoMapAndPos(mapPath, pos, blockTransition) end
+
 --- Update the instance region and return a newly entered named region for its title.
 ---@return string | nil
 function MapSession:updateRegion() end
+
+---@private
+---@param pending   Source.Mota.MapSession.PendingTeleporterTransfer
+---@param departing boolean
+function MapSession:_advanceFloor(pending, departing) end
+
+--- Advance adjacent terrain preparation or finish a confirmed stair transfer before drawing.
+function MapSession:updateFloorPreparation() end
+
+--- Advance incremental garbage collection after presenting a frame of the stair transition.
+function MapSession:collectAfterFloorChange() end
 
 --- Capture the outgoing map and its overlays during this frame's composition.
 function MapSession:freezeTeleporterDepartureFrame() end

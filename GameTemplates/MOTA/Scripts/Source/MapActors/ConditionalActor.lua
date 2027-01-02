@@ -64,6 +64,9 @@ function ConditionalActor:_registerConditionMonitor()
 end
 
 function ConditionalActor:releaseConditionMonitor()
+    if self._conditionTarget == nil and self._conditionMap == nil then
+        return
+    end
     if self._conditionTarget ~= nil then
         Class.unmonitor(self._conditionTarget, assert(self._conditionName), assert(self._conditionIdentifier))
     end

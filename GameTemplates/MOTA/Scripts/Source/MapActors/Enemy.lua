@@ -29,7 +29,7 @@ local operationExpressions = {
     ["/"] = "current / value",
     ["//"] = "current // value",
     ["%"] = "current % value",
-    ["**"] = "current ^ value"
+    ["**"] = "current ^ value",
 }
 
 ---@return GlobalCore.GameplayEventData
@@ -66,6 +66,7 @@ function Enemy:init(texture, rect, tag)
             )
         )
     end
+    abilitySystem:_bindOwnerLifetime()
 end
 
 function Enemy:_getAfterBattleOperation(key)
@@ -104,7 +105,7 @@ function Enemy:_preparePostBattle(player, scene)
         ),
         Effects.CreateInstantModifierSpec(
             "Combat.Reward.Exp", "EXP", GlobalCore.GameplayModifier.OPERATION_ADD, self.attributes.EXP, eventData
-        )
+        ),
     }
     local stateSpecials = { { Special.Poisoning, State.Poisoned }, { Special.Weaken, State.Weak } }
     for _, stateSpecial in ipairs(stateSpecials) do
@@ -127,7 +128,7 @@ function Enemy:_preparePostBattle(player, scene)
         rebornEnemy = rebornEnemy,
         droppedActors = droppedActors,
         spawnLayer = spawnLayer,
-        effectSpecs = effectSpecs
+        effectSpecs = effectSpecs,
     }
 end
 
