@@ -127,10 +127,10 @@ sf::FloatRect WrapBox::getContentBounds() const {
 }
 
 sf::Vector2f WrapBox::getOrigin() const {
-    return ControlBase::getOrigin() / displayScale_;
+    return Super::getOrigin() / displayScale_;
 }
 void WrapBox::setOrigin(const sf::Vector2f& origin) {
-    ControlBase::setOrigin(origin * displayScale_);
+    Super::setOrigin(origin * displayScale_);
 }
 sf::RenderStates WrapBox::getRenderStates() const {
     return canvasRenderStates();
@@ -239,12 +239,12 @@ void WrapBox::refreshDisplayScale() {
     const sf::Vector2f origin = getOrigin();
     displayScale_ = engineState().getScale();
     setOrigin(origin);
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
     applyPositions();
 }
 
 void WrapBox::releaseRuntimeCallbacks() noexcept {
-    ControlBase::releaseRuntimeCallbacks();
+    Super::releaseRuntimeCallbacks();
     factory_ = {};
 }
 

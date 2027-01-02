@@ -188,10 +188,10 @@ void CheckBox::refreshDisplayScale() {
     frame_->refreshDisplayScale();
     mark_->refreshDisplayScale();
     updateMark();
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 void CheckBox::releaseRuntimeCallbacks() noexcept {
     checkedChangedCallback_ = {};
-    ControlBase::releaseRuntimeCallbacks();
+    Super::releaseRuntimeCallbacks();
 }

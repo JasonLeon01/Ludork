@@ -27,7 +27,7 @@ void Character::setSpriteTexture(std::shared_ptr<sf::Texture> texture,
     applyTextureChange([&] {
         const int column = rectSize_.x == 0 ? 0 : frameX_ / rectSize_.x;
         const int row = rectSize_.y == 0 ? 0 : frameY_ / rectSize_.y;
-        Actor::setSpriteTexture(texture, resetRect);
+        Super::setSpriteTexture(texture, resetRect);
         if (!resetRect) {
             return;
         }
@@ -39,12 +39,12 @@ void Character::setSpriteTexture(std::shared_ptr<sf::Texture> texture,
 
 void Character::setTexture(std::shared_ptr<sf::Texture> texture,
                            bool resetRect) {
-    Actor::setTexture(std::move(texture), resetRect);
+    Super::setTexture(std::move(texture), resetRect);
 }
 
 void Character::setTextureRect(const sf::IntRect& rectangle) {
     rectSize_ = rectangle.size;
-    Actor::setTextureRect(rectangle);
+    Super::setTextureRect(rectangle);
 }
 
 void Character::setMovementPresentation(
@@ -60,7 +60,7 @@ void Character::update(float deltaTime) {
     if (!directionFix) {
         frameY_ = direction * rectSize_.y;
     }
-    Actor::update(deltaTime);
+    Super::update(deltaTime);
 }
 
 RuntimeValue Character::GenActor(const RuntimeIdentityPtr& actorModel,

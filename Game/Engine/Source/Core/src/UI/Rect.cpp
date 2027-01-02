@@ -108,7 +108,7 @@ void Rect::update(float deltaTime) {
 
 void Rect::refreshDisplayScale() {
     resize(size_);
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 std::shared_ptr<sf::Texture> Rect::placeholderTexture() {

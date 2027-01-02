@@ -28,6 +28,7 @@ Locate the owning target and its direct consumers before splitting or moving fil
 - Use named namespaces in private headers. No anonymous namespaces or global `using namespace` there. In a `.cpp`, keep file-local helpers in at most one continuous anonymous namespace. Remove using-only anonymous blocks and their directives or declarations, then qualify affected names.
 - Dependencies point down. Public headers cannot include private headers. Child implementations cannot include parent source headers, even via include-root shortcuts. Put shared neutral types and interfaces in the lower layer. A host-dependent companion defining `Host::Impl` stays beside the host and out of independent layers.
 - Keep RTTI disabled and exceptions enabled. Use `ludork::Cast<T>` for checked downcasts and cross-casts, and implicit conversion or `static_cast` for known upcasts. Do not use `typeid`, `dynamic_cast` or `std::dynamic_pointer_cast`.
+- In classes declared with `LUDORK_CAST_DERIVED`, call the first base class through the generated private `Super` alias. Keep the base class name for later bases and for grandparent calls where `Super::` would resolve to a different override. Constructor initialiser lists keep the base class name.
 
 ## Verify
 

@@ -31,11 +31,11 @@ Canvas::~Canvas() {
 }
 
 sf::Vector2f Canvas::getOrigin() const {
-    return SpriteBase::getOrigin() / engineState().getScale();
+    return Super::getOrigin() / engineState().getScale();
 }
 
 void Canvas::setOrigin(const sf::Vector2f& origin) {
-    SpriteBase::setOrigin(origin * engineState().getScale());
+    Super::setOrigin(origin * engineState().getScale());
 }
 
 sf::Vector2f Canvas::getSize() const {
@@ -267,7 +267,7 @@ void Canvas::refreshDisplayScale() {
         const sf::View logicalView(pixelView.getCenter() / displayScale_,
                                    pixelView.getSize() / displayScale_);
         const sf::Vector2f logicalOrigin =
-            SpriteBase::getOrigin() / displayScale_;
+            Super::getOrigin() / displayScale_;
         displayScale_ = engineState().getScale();
         resize(size_);
         // Resize installs the exact default view of the new pixel grid.
@@ -277,7 +277,7 @@ void Canvas::refreshDisplayScale() {
         }
         setOrigin(logicalOrigin);
     }
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 sf::Transform Canvas::_getScreenRenderTransform() const {

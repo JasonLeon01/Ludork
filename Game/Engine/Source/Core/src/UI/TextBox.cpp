@@ -398,7 +398,7 @@ void TextBox::refreshDisplayScale() {
     impl_->text->refreshDisplayScale();
     impl_->dirty = true;
     updateLayout();
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 void TextBox::_refreshPresentationColour() {
@@ -410,7 +410,7 @@ void TextBox::releaseRuntimeCallbacks() noexcept {
     impl_->textChanged = {};
     impl_->editingChanged = {};
     finishEdit();
-    ControlBase::releaseRuntimeCallbacks();
+    Super::releaseRuntimeCallbacks();
 }
 
 void TextBox::draw(sf::RenderTarget& target, sf::RenderStates states) const {

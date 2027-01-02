@@ -159,7 +159,7 @@ void ProgressBar::updateGeometry() {
 
 void ProgressBar::refreshDisplayScale() {
     updateGeometry();
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 void ProgressBar::_refreshPresentationColour() {

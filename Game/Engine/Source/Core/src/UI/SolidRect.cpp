@@ -18,11 +18,11 @@ SolidRect::SolidRect(const sf::Vector2f& size, const sf::Color& fillColor,
 }
 
 sf::Vector2f SolidRect::getOrigin() const {
-    return ControlBase::getOrigin() / displayScale_;
+    return Super::getOrigin() / displayScale_;
 }
 
 void SolidRect::setOrigin(const sf::Vector2f& origin) {
-    ControlBase::setOrigin(origin * displayScale_);
+    Super::setOrigin(origin * displayScale_);
 }
 
 sf::Vector2f SolidRect::getSize() const {
@@ -77,7 +77,7 @@ void SolidRect::refreshDisplayScale() {
     setOrigin(origin);
     shape_.setSize(size_ * displayScale_);
     shape_.setOutlineThickness(outlineThickness_ * displayScale_);
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 void SolidRect::draw(sf::RenderTarget& target, sf::RenderStates states) const {

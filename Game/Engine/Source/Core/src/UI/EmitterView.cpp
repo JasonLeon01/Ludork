@@ -134,7 +134,7 @@ sf::Transform EmitterView::prepareEmitter() {
 
 void EmitterView::releaseRuntimeCallbacks() noexcept {
     dispose();
-    ControlBase::releaseRuntimeCallbacks();
+    Super::releaseRuntimeCallbacks();
 }
 
 void EmitterView::draw(sf::RenderTarget& target,

@@ -57,7 +57,7 @@ void Window::setWindowSkin(const sf::Image& windowSkin, bool repeated) {
 
 void Window::refreshDisplayScale() {
     resize(size_);
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 std::shared_ptr<sf::Texture> Window::placeholderTexture() {

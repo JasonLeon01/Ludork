@@ -267,12 +267,12 @@ void TabView::refreshDisplayScale() {
     leftHintGlyph_->refreshDisplayScale();
     rightHintGlyph_->refreshDisplayScale();
     layoutVisuals();
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 void TabView::releaseRuntimeCallbacks() noexcept {
     selectedIndexChangedCallback_ = {};
-    ControlBase::releaseRuntimeCallbacks();
+    Super::releaseRuntimeCallbacks();
 }
 
 void TabView::draw(sf::RenderTarget& target, sf::RenderStates states) const {

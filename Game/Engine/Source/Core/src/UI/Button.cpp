@@ -24,12 +24,12 @@ Button::Button(std::shared_ptr<sf::Texture> texture,
 Button::~Button() = default;
 
 void Button::setTexture(std::shared_ptr<sf::Texture> texture, bool resetRect) {
-    SpriteBase::setTexture(std::move(texture), resetRect);
+    Super::setTexture(std::move(texture), resetRect);
 }
 
 void Button::setDefaultBackgroundTexture(std::shared_ptr<sf::Texture> texture,
                                          bool resetRect) {
-    SpriteBase::setTexture(std::move(texture), resetRect);
+    Super::setTexture(std::move(texture), resetRect);
 }
 
 void Button::setGamepadButton(const std::optional<InputNamedValue>& button) {
@@ -98,11 +98,11 @@ void Button::refreshDisplayScale() {
 
 void Button::releaseRuntimeCallbacks() noexcept {
     onInteractionInvalidated();
-    ControlBase::releaseRuntimeCallbacks();
+    Super::releaseRuntimeCallbacks();
 }
 
 void Button::setVisible(bool visible) {
-    ControlBase::setVisible(visible);
+    Super::setVisible(visible);
     if (!visible) {
         resetPointerInteraction();
     } else {
@@ -153,7 +153,7 @@ void Button::draw(sf::RenderTarget& target, sf::RenderStates states) const {
     }
     const bool gamepad =
         inputService().getInputHintDevice() == InputHintDevice::Gamepad;
-    Image::draw(target, states);
+    Super::draw(target, states);
     const sf::Vector2f scale = getScale();
     if (!gamepad || impl_->keyHint == nullptr || scale.x <= 0.0f ||
         scale.y <= 0.0f) {
@@ -195,5 +195,5 @@ void Button::applyInteractionColour() {
             colour = multiplyColour(colour_, hoverColour_);
         }
     }
-    SpriteBase::setColour(colour);
+    Super::setColour(colour);
 }

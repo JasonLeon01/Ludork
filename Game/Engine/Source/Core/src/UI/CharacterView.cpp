@@ -53,10 +53,10 @@ void CharacterView::setCharacter(std::shared_ptr<sf::Texture> texture,
     }
     setSurfaceProperties(surfaceProperties);
     characterTexture_ = std::move(texture);
-    SpriteBase::setTexture(characterTexture_, true);
+    Super::setTexture(characterTexture_, true);
     initialFrameRect_ = frameRect;
     frameRect_ = frameRect;
-    SpriteBase::setTextureRect(frameRect_);
+    Super::setTextureRect(frameRect_);
     characterScale_ = characterScale;
     animatable_ = animatable;
     switchInterval_ = switchInterval;
@@ -71,7 +71,7 @@ void CharacterView::setCharacterTexture(std::shared_ptr<sf::Texture> texture) {
         throw std::invalid_argument("CharacterView texture must not be null");
     }
     characterTexture_ = std::move(texture);
-    SpriteBase::setTexture(characterTexture_, true);
+    Super::setTexture(characterTexture_, true);
     resetFrameRectToTexture();
     materialTime_ = 0.0f;
 }
@@ -115,7 +115,7 @@ sf::IntRect CharacterView::getFrameRect() const {
 void CharacterView::setFrameRect(const sf::IntRect& frameRect) {
     initialFrameRect_ = frameRect;
     frameRect_ = frameRect;
-    SpriteBase::setTextureRect(frameRect_);
+    Super::setTextureRect(frameRect_);
     switchTimer_ = 0.0f;
 }
 
@@ -159,7 +159,7 @@ void CharacterView::resetAnimation() {
     switchTimer_ = 0.0f;
     materialTime_ = 0.0f;
     frameRect_ = initialFrameRect_;
-    SpriteBase::setTextureRect(frameRect_);
+    Super::setTextureRect(frameRect_);
 }
 
 sf::Vector2f CharacterView::getSize() const {
@@ -196,7 +196,7 @@ void CharacterView::update(float deltaTime) {
         frameRect_ = ludork::engine::sprite_visuals::nextAnimationRect(
             frameRect_, textureWidth);
     }
-    SpriteBase::setTextureRect(frameRect_);
+    Super::setTextureRect(frameRect_);
 }
 
 void CharacterView::draw(sf::RenderTarget& target,

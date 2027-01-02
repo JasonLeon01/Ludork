@@ -120,9 +120,9 @@ void SpriteBase::applyColour() {
 }
 
 void SpriteBase::_applyRenderStates(sf::RenderStates& states) const {
-    ControlBase::_applyRenderStates(states);
+    Super::_applyRenderStates(states);
 }
 
 sf::Transform SpriteBase::_getRenderTransform() const {
-    return ControlBase::_getRenderTransform();
+    return Super::_getRenderTransform();
 }

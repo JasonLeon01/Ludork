@@ -22,14 +22,14 @@ Animation::Animation(const AnimSprite::AnimationData& animationData,
 
 void Animation::setData(const AnimSprite::AnimationData& animationData) {
     animationData_ = animationData;
-    AnimSprite::setData(animationData);
+    Super::setData(animationData);
     soundEntries = getSoundEntries();
     soundIndex = 0;
     playingSounds.clear();
 }
 
 void Animation::update(float deltaTime) {
-    AnimSprite::update(deltaTime);
+    Super::update(deltaTime);
     const int frameIndex = getFrameIndex();
     playSoundsUpToFrame(frameIndex);
     stopSoundsAtFrame(frameIndex);

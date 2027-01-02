@@ -119,25 +119,25 @@ sf::Vector2f RichText::getSize() const {
 
 sf::Vector2f RichText::getOrigin() const {
     syncDisplayScale();
-    return ControlBase::getOrigin() / engineState().getScale();
+    return Super::getOrigin() / engineState().getScale();
 }
 
 void RichText::setOrigin(const sf::Vector2f& origin) {
     syncDisplayScale();
-    ControlBase::setOrigin(origin * engineState().getScale());
+    Super::setOrigin(origin * engineState().getScale());
 }
 
 void RichText::refreshDisplayScale() {
     if (displayScale_ != engineState().getScale()) {
         const sf::Vector2f logicalOrigin =
-            ControlBase::getOrigin() / displayScale_;
+            Super::getOrigin() / displayScale_;
         displayScale_ = engineState().getScale();
         renderText(string_);
         refreshSegmentColours();
         invalidateEffects();
         setOrigin(logicalOrigin);
     }
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 void RichText::draw(sf::RenderTarget& target, sf::RenderStates states) const {

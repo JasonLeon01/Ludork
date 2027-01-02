@@ -755,14 +755,14 @@ void DropBox::markVisualsDirty() {
 
 void DropBox::refreshDisplayScale() {
     markVisualsDirty();
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 void DropBox::releaseRuntimeCallbacks() noexcept {
     selectedIndexChangedCallback_ = {};
     selectionConfirmedCallback_ = {};
     expandedChangedCallback_ = {};
-    ControlBase::releaseRuntimeCallbacks();
+    Super::releaseRuntimeCallbacks();
 }
 
 void DropBox::ensureVisuals() const {

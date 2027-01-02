@@ -25,11 +25,11 @@ ListView::ListView(const sf::IntRect& rect, int defaultItemHeight,
 }
 
 sf::Vector2f ListView::getOrigin() const {
-    return ControlBase::getOrigin() / engineState().getScale();
+    return Super::getOrigin() / engineState().getScale();
 }
 
 void ListView::setOrigin(const sf::Vector2f& origin) {
-    ControlBase::setOrigin(origin * engineState().getScale());
+    Super::setOrigin(origin * engineState().getScale());
 }
 
 int ListView::getColumns() const {
@@ -306,12 +306,12 @@ sf::FloatRect ListView::_clipChildInteractionBounds(
 void ListView::refreshDisplayScale() {
     if (displayScale_ != engineState().getScale()) {
         const sf::Vector2f logicalOrigin =
-            ControlBase::getOrigin() / displayScale_;
+            Super::getOrigin() / displayScale_;
         displayScale_ = engineState().getScale();
         setOrigin(logicalOrigin);
         invalidatePositions();
     }
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 void ListView::draw(sf::RenderTarget& target, sf::RenderStates states) const {

@@ -17,18 +17,18 @@ Image::Image(std::shared_ptr<sf::Texture> texture,
       displayScale_(engineState().getScale()) {}
 
 sf::Vector2f Image::getOrigin() const {
-    return SpriteBase::getOrigin() / displayScale_;
+    return Super::getOrigin() / displayScale_;
 }
 
 void Image::setOrigin(const sf::Vector2f& origin) {
-    SpriteBase::setOrigin(origin * displayScale_);
+    Super::setOrigin(origin * displayScale_);
 }
 
 void Image::refreshDisplayScale() {
     const sf::Vector2f origin = getOrigin();
     displayScale_ = engineState().getScale();
     setOrigin(origin);
-    SpriteBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 sf::FloatRect Image::getPresentationBounds() const {
@@ -58,7 +58,7 @@ void Image::onTextureChanged() {
 
 void Image::draw(sf::RenderTarget& target, sf::RenderStates states) const {
     if (drawAs_ == DrawAs::Image) {
-        SpriteBase::draw(target, states);
+        Super::draw(target, states);
         return;
     }
 
@@ -127,13 +127,13 @@ void Image::prepareTileTexture() const {
 }
 
 void Image::_applyRenderStates(sf::RenderStates& states) const {
-    SpriteBase::_applyRenderStates(states);
+    Super::_applyRenderStates(states);
     states.transform.scale(
         {engineState().getScale(), engineState().getScale()});
 }
 
 sf::Transform Image::_getRenderTransform() const {
-    sf::Transform transform = SpriteBase::_getRenderTransform();
+    sf::Transform transform = Super::_getRenderTransform();
     transform.scale({engineState().getScale(), engineState().getScale()});
     return transform;
 }

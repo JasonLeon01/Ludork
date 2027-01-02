@@ -116,7 +116,7 @@ void TileLayer::updateBlock(int x, int y, const TileGrid& tileBlock,
 }
 
 void TileLayer::setAnimationTime(float seconds, float frameInterval) {
-    TileLayerGraphics::setAnimationTime(seconds, frameInterval);
+    Super::setAnimationTime(seconds, frameInterval);
     materialTime_ = seconds;
 }
 
@@ -277,8 +277,8 @@ void TileLayer::drawMaterialPass(
     ludork::engine::materials::MaterialProgramCache::Context context,
     const ReflectionLookup& reflections) const {
     context.time = materialTime_;
-    TileLayerGraphics::drawMaterial(target, states, programs, pass, context,
-                                    reflections);
+    Super::drawMaterial(target, states, programs, pass, context,
+                         reflections);
 }
 
 void TileLayer::draw(sf::RenderTarget& target, sf::RenderStates states) const {
@@ -293,7 +293,7 @@ sf::Vector2u TileLayer::getGridSize() const {
 }
 
 bool TileLayer::isCellBuilt(const sf::Vector2i& position) const {
-    return TileLayerGraphics::isCellBuilt(position);
+    return Super::isCellBuilt(position);
 }
 
 int TileLayer::layerWidth(const TileLayerData& data) {

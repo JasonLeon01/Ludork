@@ -34,11 +34,11 @@ ScrollBox::ScrollBox(const sf::Vector2f& size, const sf::Image& windowSkin)
 }
 
 sf::Vector2f ScrollBox::getSize() const {
-    return Canvas::getSize();
+    return Super::getSize();
 }
 
 void ScrollBox::resize(const sf::Vector2f& size) {
-    Canvas::resizeForLayout(roundedSize(size));
+    Super::resizeForLayout(roundedSize(size));
     clampOffsets();
     applyView();
 }
@@ -110,13 +110,13 @@ void ScrollBox::scrollDescendantIntoView(
 void ScrollBox::update(float deltaTime) {
     clampOffsets();
     updateWheelScroll(deltaTime);
-    Canvas::update(deltaTime);
+    Super::update(deltaTime);
     updateTouchArbitration();
 }
 
 void ScrollBox::render() {
     clampOffsets();
-    Canvas::render();
+    Super::render();
     drawIndicators();
 }
 

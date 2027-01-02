@@ -24,7 +24,7 @@ void Particle::onTick(float deltaTime) {
     if (parent == nullptr) {
         return;
     }
-    ParticleBase::onTick(deltaTime);
+    Super::onTick(deltaTime);
     checkUpdate();
 }
 
@@ -33,7 +33,7 @@ void Particle::onLateTick(float deltaTime) {
     if (parent == nullptr) {
         return;
     }
-    ParticleBase::onLateTick(deltaTime);
+    Super::onLateTick(deltaTime);
     checkUpdate();
 }
 
@@ -42,7 +42,7 @@ void Particle::onFixedTick(float fixedDelta) {
     if (parent == nullptr) {
         return;
     }
-    ParticleBase::onFixedTick(fixedDelta);
+    Super::onFixedTick(fixedDelta);
     checkUpdate();
 }
 

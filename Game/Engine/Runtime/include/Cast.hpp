@@ -106,7 +106,14 @@ std::shared_ptr<detail::CastResult<To, From>> Cast(
         return ludork::detail::QueryCast<const Type>(this, type);    \
     }
 
+#define LUDORK_EXPAND(...) __VA_ARGS__
+#define LUDORK_FIRST_ARG_IMPL(first, ...) first
+#define LUDORK_FIRST_ARG(...) LUDORK_EXPAND(LUDORK_FIRST_ARG_IMPL(__VA_ARGS__, ~))
+
 #define LUDORK_CAST_DERIVED(Type, ...)                                         \
+private:                                                                       \
+    using Super = LUDORK_FIRST_ARG(__VA_ARGS__);                               \
+public:                                                                        \
     using LudorkCastType = Type;                                               \
     std::string_view ludorkDynamicTypeKey() const noexcept override {          \
         return ludork::detail::CastTypeKey<Type>();                            \

@@ -140,12 +140,12 @@ sf::Vector2f PlainText::getSize() const {
 
 sf::Vector2f PlainText::getOrigin() const {
     syncDisplayScale();
-    return ControlBase::getOrigin() / engineState().getScale();
+    return Super::getOrigin() / engineState().getScale();
 }
 
 void PlainText::setOrigin(const sf::Vector2f& origin) {
     syncDisplayScale();
-    ControlBase::setOrigin(origin * engineState().getScale());
+    Super::setOrigin(origin * engineState().getScale());
 }
 
 sf::Color PlainText::getColour() const {
@@ -160,12 +160,12 @@ void PlainText::setColour(const sf::Color& colour) {
 void PlainText::refreshDisplayScale() {
     if (displayScale_ != engineState().getScale()) {
         const sf::Vector2f logicalOrigin =
-            ControlBase::getOrigin() / displayScale_;
+            Super::getOrigin() / displayScale_;
         displayScale_ = engineState().getScale();
         applyConfig();
         setOrigin(logicalOrigin);
     }
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 void PlainText::draw(sf::RenderTarget& target, sf::RenderStates states) const {

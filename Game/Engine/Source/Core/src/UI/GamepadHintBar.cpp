@@ -139,12 +139,12 @@ void GamepadHintBar::refreshDisplayScale() {
         entry.label->refreshDisplayScale();
     }
     layoutEntries();
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 void GamepadHintBar::releaseRuntimeCallbacks() noexcept {
     hintTriggeredCallback_ = {};
-    ControlBase::releaseRuntimeCallbacks();
+    Super::releaseRuntimeCallbacks();
 }
 
 void GamepadHintBar::_refreshPresentationColour() {

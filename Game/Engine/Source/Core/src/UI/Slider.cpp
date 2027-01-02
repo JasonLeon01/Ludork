@@ -35,7 +35,7 @@ Slider::Slider(const sf::Vector2f& size,
 Slider::~Slider() = default;
 
 void Slider::setVisible(bool visible) {
-    ControlBase::setVisible(visible);
+    Super::setVisible(visible);
     if (!visible) {
         mouseDragging_ = false;
         suppressClick_ = false;
@@ -300,12 +300,12 @@ void Slider::updateGeometry() {
 
 void Slider::refreshDisplayScale() {
     updateGeometry();
-    ControlBase::refreshDisplayScale();
+    Super::refreshDisplayScale();
 }
 
 void Slider::releaseRuntimeCallbacks() noexcept {
     valueChangedCallback_ = {};
-    ControlBase::releaseRuntimeCallbacks();
+    Super::releaseRuntimeCallbacks();
 }
 
 void Slider::updateMouseDrag() {
