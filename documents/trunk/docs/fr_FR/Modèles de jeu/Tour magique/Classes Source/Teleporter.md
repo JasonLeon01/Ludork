@@ -24,7 +24,7 @@ Sur toutes les plateformes, si un transfert par escalier vers une autre carte ne
 
 Chaque extrémité est stockée sous son propre chemin de carte. Les cartes source et destination appartiennent à leurs régions configurées respectives, et la fenêtre des téléporteurs d’étage ne liste que les cartes visitées de la région actuelle. Les transferts par escalier résolvent la région de la carte source ; le chargement de carte résout la région de destination. Une carte hors de toutes les régions configurées efface la région actuelle et n’affiche aucune entrée d’étage.
 
-Les demandes de transfert utilisent [GameplayScene.requestFloorStep et requestMapTransfer](<Gameplay.md#gameplayscene>). Les demandes rejetées ne modifient ni le mouvement ni les enregistrements. Lorsqu’un second clic complète instantanément un itinéraire sur un téléporteur, la transition démarre avec le joueur à ce téléporteur.
+Les demandes de transfert utilisent [GameplayScene.requestFloorStep et requestMapTransfer](<Gameplay.md#gameplayscene>). Les demandes rejetées ne modifient ni le mouvement ni les enregistrements. Si le joueur atteint instantanément un téléporteur, il se trouve déjà sur sa case au début de la transition.
 
 ### Propriétés
 
