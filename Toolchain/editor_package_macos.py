@@ -240,8 +240,14 @@ class EditorDiskImage:
 
     def create_image(self, image: pathlib.Path, volume: str, *options: str) -> None:
         self.owned_images.add(image)
-        run(["hdiutil", "create", "-srcfolder", self.root, "-volname", volume, "-fs", "HFS+",
-             "-format", "UDRW", *options, "-nospotlight", "-ov", image], quiet=True)
+        command = ["hdiutil", "create", "-srcfolder", self.root, "-volname", volume, "-fs", "HFS+",
+                   "-format", "UDRW", *options, "-nospotlight", "-ov", image]
+        for attempt in range(2):
+            if not run(command, quiet=True, check=False).returncode:
+                return
+            print(f"hdiutil create failed ({attempt + 1}/3), retrying...", flush=True)
+            time.sleep(5)
+        run(command, quiet=True)
 
     def attach(self, image: pathlib.Path, *, readonly: bool) -> None:
         if not self.mount_owned:
